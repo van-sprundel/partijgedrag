@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"partijgedrag/internal/cache"
+	"partijgedrag/internal/categorize"
 	"partijgedrag/internal/config"
 	"partijgedrag/internal/db"
 	"partijgedrag/internal/ingest"
@@ -100,17 +101,38 @@ func syncOpenBesluitvorming(ctx context.Context, cfg config.Config, database *db
 			failures = append(failures, fmt.Errorf("%s motions: %w", source, err))
 			continue
 		}
-		if documentLimit <= 0 {
-			continue
+		if documentLimit > 0 {
+			if err := (ingest.OpenBesluitvormingMotionDocumentsIngest{
+				Pool: database.Pool, Client: client, Source: source, Limit: documentLimit,
+			}).Run(ctx); err != nil {
+				failures = append(failures, fmt.Errorf("%s motion documents: %w", source, err))
+				continue
+			}
 		}
-		if err := (ingest.OpenBesluitvormingMotionDocumentsIngest{
-			Pool: database.Pool, Client: client, Source: source, Limit: documentLimit,
-		}).Run(ctx); err != nil {
-			failures = append(failures, fmt.Errorf("%s motion documents: %w", source, err))
+		if err := categorizeOpenBesluitvorming(ctx, database, source); err != nil {
+			failures = append(failures, fmt.Errorf("%s categorize: %w", source, err))
 		}
 	}
 	cache.Global().Invalidate()
 	return errors.Join(failures...)
+}
+
+// categorizeOpenBesluitvorming assigns themes to a source's new motions.
+// Gemeenten have no themes yet, which is not an error.
+func categorizeOpenBesluitvorming(ctx context.Context, database *db.DB, source string) error {
+	jurisdiction, err := ingest.OpenBesluitvormingJurisdictionKey(ctx, database.Pool, source)
+	if err != nil {
+		return err
+	}
+	stats, err := categorize.Run(ctx, database.Pool, categorize.Options{Jurisdiction: jurisdiction})
+	if errors.Is(err, categorize.ErrNoCategories) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Printf("categorize complete jurisdiction=%s seen=%d matched=%d assignments=%d\n", jurisdiction, stats.MotionsSeen, stats.MotionsMatched, stats.Assignments)
+	return nil
 }
 
 func runStatusOpenBesluitvorming(ctx context.Context, database *db.DB, args []string) error {

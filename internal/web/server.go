@@ -133,9 +133,13 @@ func (server Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /coalition-analysis/motions", server.cached(cache.PolicyDynamic, server.coalitionMotions))
 	mux.HandleFunc("GET /voting-compass", server.cached(cache.PolicyDynamic, server.votingCompass))
 	mux.HandleFunc("GET /voting-compass/settings", server.cached(cache.PolicyDynamic, server.votingCompassSettings))
-	mux.HandleFunc("GET /gemeente", server.cached(cache.PolicyDynamic, server.councils))
-	mux.Handle("GET /gemeente/{$}", http.RedirectHandler("/gemeente", http.StatusMovedPermanently))
-	mux.HandleFunc("GET /gemeente/{council}/stemwijzer", server.cached(cache.PolicyDynamic, server.councilCompass))
+	for _, kind := range analysis.CouncilKinds {
+		index := "/" + kind.Path
+		mux.HandleFunc("GET "+index, server.cached(cache.PolicyDynamic, server.councils(kind)))
+		mux.Handle("GET "+index+"/{$}", http.RedirectHandler(index, http.StatusMovedPermanently))
+		mux.HandleFunc("GET "+index+"/{council}/stemwijzer", server.cached(cache.PolicyDynamic, server.councilCompass(kind)))
+		mux.HandleFunc("GET "+index+"/{council}/stemwijzer/instellingen", server.cached(cache.PolicyDynamic, server.councilCompassSettings(kind)))
+	}
 	mux.HandleFunc("GET /compass/results/{sessionKey}", server.cached(cache.PolicyImmutable, server.compassResults))
 	// Internal ingestion diagnostics, including the CLI commands to run against
 	// the host. Nothing there is meaningful to a visitor, so it stays in dev.
@@ -682,68 +686,102 @@ func (server Server) votingCompass(response http.ResponseWriter, request *http.R
 	})
 }
 
-func (server Server) councils(response http.ResponseWriter, request *http.Request) {
-	councils, err := analysis.ListCouncils(request.Context(), server.Pool)
-	if err != nil {
-		writeError(response, err)
-		return
+func (server Server) councils(kind analysis.CouncilKind) http.HandlerFunc {
+	return func(response http.ResponseWriter, request *http.Request) {
+		councils, err := analysis.ListCouncils(request.Context(), server.Pool, kind)
+		if err != nil {
+			writeError(response, err)
+			return
+		}
+		server.render(response, "councils", councilsPage{Kind: kind, Copy: councilCopy[kind.Kind], Councils: councils})
 	}
-	server.render(response, "councils", councilsPage{Councils: councils})
 }
 
-func (server Server) councilCompass(response http.ResponseWriter, request *http.Request) {
-	council, err := analysis.LoadCouncil(request.Context(), server.Pool, "nl-gemeente-"+request.PathValue("council"))
+// loadCouncil resolves /{kind}/{council}: the slug must belong to that kind,
+// so /gemeente/limburg is a 404 rather than the provincie.
+func (server Server) loadCouncil(kind analysis.CouncilKind, response http.ResponseWriter, request *http.Request) (analysis.Council, bool) {
+	council, err := analysis.LoadCouncil(request.Context(), server.Pool, kind.KeyPrefix+request.PathValue("council"))
+	if err == nil && council.Kind.Kind != kind.Kind {
+		err = pgx.ErrNoRows
+	}
 	if err != nil {
 		if analysis.IsNotFound(err) {
 			http.NotFound(response, request)
+		} else {
+			writeError(response, err)
+		}
+		return council, false
+	}
+	return council, true
+}
+
+func (server Server) councilCompass(kind analysis.CouncilKind) http.HandlerFunc {
+	return func(response http.ResponseWriter, request *http.Request) {
+		council, ok := server.loadCouncil(kind, response, request)
+		if !ok {
 			return
 		}
-		writeError(response, err)
-		return
+		server.render(response, "voting_compass", votingCompassPage{
+			Jurisdiction: council.JurisdictionKey,
+			Chamber:      council.Chamber(),
+			SettingsURL:  council.URL() + "/instellingen",
+			Council:      &council,
+		})
 	}
-	server.render(response, "voting_compass", votingCompassPage{
-		Jurisdiction: council.JurisdictionKey,
-		Chamber:      "de raad",
-		Council:      &council,
-	})
+}
+
+func (server Server) councilCompassSettings(kind analysis.CouncilKind) http.HandlerFunc {
+	return func(response http.ResponseWriter, request *http.Request) {
+		council, ok := server.loadCouncil(kind, response, request)
+		if !ok {
+			return
+		}
+		page, err := server.loadCompassSettings(request.Context(), council.JurisdictionKey)
+		if err != nil {
+			writeError(response, err)
+			return
+		}
+		page.Council = &council
+		page.CompassURL = council.URL()
+		server.render(response, "voting_compass_settings", page)
+	}
 }
 
 func (server Server) votingCompassSettings(response http.ResponseWriter, request *http.Request) {
-	periods, err := analysis.LoadCabinetPeriods(request.Context(), server.Pool, "nl-tweede-kamer")
+	page, err := server.loadCompassSettings(request.Context(), "nl-tweede-kamer")
 	if err != nil {
 		writeError(response, err)
 		return
 	}
+	page.Periods, err = analysis.LoadCabinetPeriods(request.Context(), server.Pool, "nl-tweede-kamer")
+	if err != nil {
+		writeError(response, err)
+		return
+	}
+	page.CompassURL = "/voting-compass"
+	server.render(response, "voting_compass_settings", page)
+}
 
-	categories, err := categorize.LoadCategories(request.Context(), server.Pool, "nl-tweede-kamer")
+// loadCompassSettings collects the themes and sitting parties a stemwijzer
+// profile can choose from.
+func (server Server) loadCompassSettings(ctx context.Context, jurisdiction string) (votingCompassSettingsPage, error) {
+	page := votingCompassSettingsPage{Jurisdiction: jurisdiction}
+	categories, err := categorize.LoadCategories(ctx, server.Pool, jurisdiction)
 	if err != nil {
-		writeError(response, err)
-		return
+		return page, err
 	}
-	var hotTopics, genericCategories []categorize.Category
 	for _, category := range categories {
 		if category.Kind == "hot_topic" {
-			hotTopics = append(hotTopics, category)
+			page.HotTopics = append(page.HotTopics, category)
 		} else {
-			genericCategories = append(genericCategories, category)
+			page.Categories = append(page.Categories, category)
 		}
 	}
-
-	parties, err := analysis.LoadParties(request.Context(), server.Pool, analysis.PartyListOptions{
-		Jurisdiction: "nl-tweede-kamer",
+	page.Parties, err = analysis.LoadParties(ctx, server.Pool, analysis.PartyListOptions{
+		Jurisdiction: jurisdiction,
 		ActiveOnly:   true,
 	})
-	if err != nil {
-		writeError(response, err)
-		return
-	}
-
-	server.render(response, "voting_compass_settings", votingCompassSettingsPage{
-		Periods:    periods,
-		HotTopics:  hotTopics,
-		Categories: genericCategories,
-		Parties:    parties,
-	})
+	return page, err
 }
 
 func (server Server) compassResults(response http.ResponseWriter, request *http.Request) {
@@ -774,7 +812,7 @@ func (server Server) compassResults(response http.ResponseWriter, request *http.
 		}
 		if err == nil {
 			page.Council = &council
-			page.Chamber = "de raad"
+			page.Chamber = council.Chamber()
 		}
 	}
 	server.render(response, "compass_results", page)
@@ -1313,7 +1351,45 @@ type coalitionMotionsPage struct {
 }
 
 type councilsPage struct {
+	Kind     analysis.CouncilKind
+	Copy     councilsCopy
 	Councils []analysis.CouncilSummary
+}
+
+type councilsCopy struct {
+	Title       string // page heading and nav label
+	Body        string // eyebrow: who votes
+	Lead        string
+	Description string
+	// Coverage says the list is short because few sources publish votes.
+	Coverage string
+	Empty    string
+}
+
+var councilCopy = map[string]councilsCopy{
+	analysis.Municipality.Kind: {
+		Title:       "Gemeenten",
+		Body:        "Gemeenteraad",
+		Lead:        "Ook in de gemeenteraad stemmen fracties over moties. Kies uw gemeente en stem zelf op echte moties uit de raad. Na elke stem ziet u welke fracties het meest met u meestemden.",
+		Description: "Stemgedrag in de gemeenteraad: stem zelf op echte raadsmoties en zie welke fracties het meest met u meestemden.",
+		Empty:       "Nog geen gemeenten geladen.",
+	},
+	analysis.Province.Kind: {
+		Title:       "Provincies",
+		Body:        "Provinciale Staten",
+		Lead:        "In Provinciale Staten stemmen fracties over moties. Kies uw provincie en stem zelf op echte moties uit de Staten. Na elke stem ziet u welke fracties het meest met u meestemden.",
+		Description: "Stemgedrag in Provinciale Staten: stem zelf op echte statenmoties en zie welke fracties het meest met u meestemden.",
+		Coverage:    "Alleen provincies die per fractie publiceren hoe er gestemd is, staan hier.",
+		Empty:       "Nog geen provincies geladen.",
+	},
+	analysis.WaterBoard.Kind: {
+		Title:       "Waterschappen",
+		Body:        "Algemeen bestuur",
+		Lead:        "Ook in het waterschap stemmen fracties over moties. Kies uw waterschap en stem zelf op echte moties uit het algemeen bestuur. Na elke stem ziet u welke fracties het meest met u meestemden.",
+		Description: "Stemgedrag in het waterschap: stem zelf op echte moties uit het algemeen bestuur en zie welke fracties het meest met u meestemden.",
+		Coverage:    "Alleen waterschappen die per fractie publiceren hoe er gestemd is, staan hier. Geborgde zetels tellen niet mee: die worden benoemd, niet gekozen.",
+		Empty:       "Nog geen waterschappen geladen.",
+	},
 }
 
 type votingCompassPage struct {
@@ -1325,10 +1401,29 @@ type votingCompassPage struct {
 }
 
 type votingCompassSettingsPage struct {
-	Periods    []analysis.CabinetPeriod
-	HotTopics  []categorize.Category
-	Categories []categorize.Category
-	Parties    []analysis.Party
+	Jurisdiction string
+	CompassURL   string
+	Council      *analysis.Council
+	Periods      []analysis.CabinetPeriod
+	HotTopics    []categorize.Category
+	Categories   []categorize.Category
+	Parties      []analysis.Party
+}
+
+// TopicsStep and PartiesStep number the settings steps: a council has no
+// periods to choose, and a gemeente no themes yet.
+func (page votingCompassSettingsPage) TopicsStep() int {
+	if len(page.Periods) > 0 {
+		return 2
+	}
+	return 1
+}
+
+func (page votingCompassSettingsPage) PartiesStep() int {
+	if len(page.Categories) > 0 {
+		return page.TopicsStep() + 1
+	}
+	return page.TopicsStep()
 }
 
 type compassResultsPage struct {

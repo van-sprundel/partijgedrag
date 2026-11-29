@@ -27,7 +27,17 @@
         <a href="/party-likeness">Partijgelijkenis</a>
         <a href="/party-focus">Partijfocus</a>
         <a href="/coalition-analysis">Coalitie</a>
-        <a href="/gemeente">Gemeenten</a>
+        <a class="nav-wide" href="/provincie">Provincies</a>
+        <a class="nav-wide" href="/waterschap">Waterschappen</a>
+        <a class="nav-wide" href="/gemeente">Gemeenten</a>
+        <details class="nav-menu">
+          <summary>Lokaal</summary>
+          <div>
+            <a href="/provincie">Provincies</a>
+            <a href="/waterschap">Waterschappen</a>
+            <a href="/gemeente">Gemeenten</a>
+          </div>
+        </details>
         <a href="/about">Over</a>
       </nav>
     </header>
@@ -47,6 +57,17 @@
       document.querySelectorAll(".topbar nav a").forEach((link) => {
         if (location.pathname.split("/")[1] === link.getAttribute("href").split("/")[1]) {
           link.setAttribute("aria-current", "page");
+          link.closest(".nav-menu")?.classList.add("current");
+        }
+      });
+      const menu = document.querySelector(".nav-menu");
+      document.addEventListener("click", (event) => {
+        if (menu.open && !menu.contains(event.target)) menu.open = false;
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && menu.open) {
+          menu.open = false;
+          menu.querySelector("summary").focus();
         }
       });
     </script>

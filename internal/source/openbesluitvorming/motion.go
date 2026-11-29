@@ -90,8 +90,15 @@ func (payload MotionPayload) ProposedAt() *time.Time {
 
 var motionNumber = regexp.MustCompile(`^((?:[MA]\d+(?:[-.]\d+)?[a-z]?)|\d{1,3}\.)\s*-?\s+`)
 
+// statenMotion is how Provinciale Staten van Limburg names motions: "2e
+// Gewijzigde Motie vreemd 3298 Wesseling c.s. inzake gezonde leefomgeving."
+var statenMotion = regexp.MustCompile(`(?i)^(?:\d+e\s+)?(?:gewijzigde\s+)?motie(?:\s+vreemd)?\s+(\d+)\s+.+?\s+inzake\s+(.+?)\.?$`)
+
 func (payload MotionPayload) NumberAndTitle() (string, string) {
 	name := strings.TrimSpace(payload.Name)
+	if match := statenMotion.FindStringSubmatch(name); match != nil {
+		return match[1], strings.TrimSpace(match[2])
+	}
 	match := motionNumber.FindStringSubmatch(name)
 	if match == nil {
 		return "", name

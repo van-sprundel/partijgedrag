@@ -2,15 +2,16 @@
 {{ define "content" }}
   <section class="section">
     <div class="section-heading">
-      <h1>Stemwijzer</h1>
-      <a href="/voting-compass" id="settings-cancel" hidden>Terug naar de stellingen</a>
+      <h1>Stemwijzer{{ with .Council }} {{ .Name }}{{ end }}</h1>
+      <a href="{{ .CompassURL }}" id="settings-cancel" hidden>Terug naar de stellingen</a>
     </div>
     <p class="lead">
-      Stem zelf op echte moties uit de Tweede Kamer en zie welke partijen net zo stemden als u.
+      {{ with .Council }}Stem zelf op echte moties uit {{ .Chamber }} en zie welke fracties net zo stemden als u.{{ else }}Stem zelf op echte moties uit de Tweede Kamer en zie welke partijen net zo stemden als u.{{ end }}
       Alle keuzes hieronder zijn optioneel en later aan te passen zonder uw antwoorden te verliezen.
     </p>
 
-    <form class="filters setup" id="settings-form" method="get" action="/voting-compass">
+    <form class="filters setup" id="settings-form" method="get" action="{{ .CompassURL }}">
+      {{ if .Periods }}
       <div class="setup-step" role="group" aria-labelledby="settings-step-period">
         <h2 class="setup-head" id="settings-step-period">
           <span class="setup-num">1</span>
@@ -30,10 +31,12 @@
           </div>
         </div>
       </div>
+      {{ end }}
 
+      {{ if .Categories }}
       <div class="setup-step" role="group" aria-labelledby="settings-step-topics">
         <h2 class="setup-head" id="settings-step-topics">
-          <span class="setup-num">2</span>
+          <span class="setup-num">{{ .TopicsStep }}</span>
           <span class="setup-title">Onderwerpen</span>
         </h2>
         <div class="setup-body">
@@ -47,7 +50,7 @@
               <label class="chip"><input type="checkbox" name="categories" value="{{ .CategoryKey }}"><span>{{ .Name }}</span></label>
             {{ end }}
           </div>
-          <p class="eyebrow">Beleidsagenda</p>
+          <p class="eyebrow">{{ if .Council }}Thema's{{ else }}Beleidsagenda{{ end }}</p>
           <div class="chips">
             {{ range .Categories }}
               <label class="chip"><input type="checkbox" name="categories" value="{{ .CategoryKey }}"><span>{{ .Name }}</span></label>
@@ -55,15 +58,16 @@
           </div>
         </div>
       </div>
+      {{ end }}
 
       <div class="setup-step" role="group" aria-labelledby="settings-step-parties">
         <h2 class="setup-head" id="settings-step-parties">
-          <span class="setup-num">3</span>
-          <span class="setup-title">Partijen</span>
+          <span class="setup-num">{{ .PartiesStep }}</span>
+          <span class="setup-title">{{ if .Council }}Fracties{{ else }}Partijen{{ end }}</span>
         </h2>
         <div class="setup-body">
           <p class="setup-hint">
-            <span id="settings-parties-status">Twijfelt u tussen een paar partijen? Kies er minstens twee en u krijgt alleen moties waarover zij verschillend stemden.</span>
+            <span id="settings-parties-status">Twijfelt u tussen een paar {{ if .Council }}fracties{{ else }}partijen{{ end }}? Kies er minstens twee en u krijgt alleen moties waarover zij verschillend stemden.</span>
             <button type="button" class="link-button" id="settings-parties-clear" hidden>Wis keuze</button>
           </p>
           <div class="chips" id="settings-party-chips">
@@ -85,7 +89,7 @@
           <label class="setting">
             <span class="setting-label">Minimale overlap</span>
             <input type="number" name="minOverlap" id="settings-min-overlap" value="5" min="1" max="50">
-            <span class="setting-hint">Een partij komt pas in uw uitslag als zij over zoveel van uw stellingen heeft meegestemd. Zo krijgt een partij die één keer met u meestemde geen 100%.</span>
+            <span class="setting-hint">Een {{ if .Council }}fractie{{ else }}partij{{ end }} komt pas in uw uitslag als zij over zoveel van uw stellingen heeft meegestemd. Zo krijgt een partij die één keer met u meestemde geen 100%.</span>
           </label>
         </div>
       </details>
@@ -99,6 +103,7 @@
   <script>
     (() => {
       const form = document.querySelector("#settings-form");
+      const COMPASS_URL = {{ .CompassURL }};
       const limit = document.querySelector("#settings-limit");
       const minOverlap = document.querySelector("#settings-min-overlap");
       const advanced = document.querySelector(".setup-advanced");
@@ -189,6 +194,7 @@
           const params = new URLSearchParams();
           const period = selectedPeriod();
           if (period && period.value) params.set("period", period.value);
+          params.set("jurisdiction", {{ .Jurisdiction }});
           const response = await fetch(`/api/parties?${params.toString()}`);
           if (!response.ok) return;
           const data = await response.json();
@@ -207,7 +213,7 @@
       // profile in the URL to go back to.
       if (location.search) {
         const cancel = document.querySelector("#settings-cancel");
-        cancel.setAttribute("href", `/voting-compass${location.search}`);
+        cancel.setAttribute("href", `${COMPASS_URL}${location.search}`);
         cancel.hidden = false;
         document.querySelector("#settings-submit").textContent = "Doorgaan";
       }

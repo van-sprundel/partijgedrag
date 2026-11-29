@@ -138,6 +138,72 @@ a:hover {
   border-bottom-color: var(--kamer);
 }
 
+.nav-menu {
+  display: none;
+  position: relative;
+}
+
+.nav-menu summary {
+  list-style: none;
+  cursor: pointer;
+  color: var(--ink);
+  font-weight: 500;
+  font-size: 14px;
+  padding: 4px 0;
+  border-bottom: 2px solid transparent;
+}
+
+.nav-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.nav-menu summary::after {
+  content: "";
+  display: inline-block;
+  margin-left: 6px;
+  vertical-align: 2px;
+  border: 4px solid transparent;
+  border-top-color: currentColor;
+  border-bottom-width: 0;
+}
+
+.nav-menu[open] summary::after {
+  border-top-width: 0;
+  border-bottom: 4px solid currentColor;
+}
+
+.nav-menu.current summary {
+  border-bottom-color: var(--kamer);
+}
+
+.nav-menu > div {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: 6px 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.08);
+}
+
+.topbar .nav-menu > div a {
+  padding: 10px 16px;
+  border-bottom: 0;
+  border-left: 2px solid transparent;
+}
+
+.topbar .nav-menu > div a:hover {
+  background: var(--paper);
+}
+
+.topbar .nav-menu > div a[aria-current="page"] {
+  border-left-color: var(--kamer);
+}
+
 .page {
   max-width: 1080px;
   width: 100%;
@@ -1492,6 +1558,14 @@ code {
     flex-direction: column;
     align-items: flex-start;
     padding: 14px 20px;
+  }
+
+  .topbar nav .nav-wide {
+    display: none;
+  }
+
+  .nav-menu {
+    display: block;
   }
 
   .page {

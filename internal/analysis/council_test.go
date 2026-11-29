@@ -30,10 +30,14 @@ func TestCouncilSince(t *testing.T) {
 }
 
 func TestCouncilSlug(t *testing.T) {
-	if got := CouncilSlug("nl-gemeente-utrecht"); got != "utrecht" {
-		t.Errorf("CouncilSlug(utrecht) = %q, want utrecht", got)
+	cases := map[string]Council{
+		"/gemeente/s-hertogenbosch/stemwijzer":   {JurisdictionKey: "nl-gemeente-s-hertogenbosch", Kind: Municipality},
+		"/provincie/limburg/stemwijzer":          {JurisdictionKey: "nl-provincie-limburg", Kind: Province},
+		"/waterschap/hollandse-delta/stemwijzer": {JurisdictionKey: "nl-waterschap-hollandse-delta", Kind: WaterBoard},
 	}
-	if got := CouncilSlug("nl-gemeente-s-hertogenbosch"); got != "s-hertogenbosch" {
-		t.Errorf("CouncilSlug(s-hertogenbosch) = %q, want s-hertogenbosch", got)
+	for want, council := range cases {
+		if got := council.URL(); got != want {
+			t.Errorf("URL(%s) = %q, want %q", council.JurisdictionKey, got, want)
+		}
 	}
 }

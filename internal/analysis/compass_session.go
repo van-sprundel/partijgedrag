@@ -268,6 +268,7 @@ func loadCompassMotionPositions(ctx context.Context, pool *pgxpool.Pool, jurisdi
 			WHERE v.source_deleted = false
 			  AND v.mistake = false
 			  AND v.vote_type IN ('Voor', 'Tegen')
+			  AND p.appointed IS NOT TRUE
 			GROUP BY v.motion_key,
 			         v.party_source_id,
 			         COALESCE(p.short_name, v.party_name, v.actor_name, v.party_source_id, 'unknown')

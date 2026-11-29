@@ -26,30 +26,34 @@ func OpenBesluitvormingSourceKey(obvKey string) string {
 	return obvProvider + "-" + obvKey
 }
 
-func OpenBesluitvormingJurisdictionKey(obvKey string) string {
-	return "nl-gemeente-" + obvKey
+// OpenBesluitvormingJurisdictionKey returns the jurisdiction a synced source
+// files its motions under.
+func OpenBesluitvormingJurisdictionKey(ctx context.Context, pool *pgxpool.Pool, obvKey string) (string, error) {
+	var key string
+	err := pool.QueryRow(ctx, `SELECT jurisdiction_key FROM data_sources WHERE source_key = $1`, OpenBesluitvormingSourceKey(obvKey)).Scan(&key)
+	return key, err
 }
 
 type obvSource struct {
 	OBVKey          string
 	SourceKey       string
 	JurisdictionKey string
+	Kind            string
 	Label           string
 }
 
 func ensureOBVSource(ctx context.Context, pool *pgxpool.Pool, client *openbesluitvorming.Client, obvKey string) (obvSource, error) {
 	result := obvSource{
-		OBVKey:          obvKey,
-		SourceKey:       OpenBesluitvormingSourceKey(obvKey),
-		JurisdictionKey: OpenBesluitvormingJurisdictionKey(obvKey),
+		OBVKey:    obvKey,
+		SourceKey: OpenBesluitvormingSourceKey(obvKey),
 	}
 
 	err := pool.QueryRow(ctx, `
-		SELECT j.name
+		SELECT j.jurisdiction_key, j.kind, j.name
 		FROM data_sources d
 		JOIN jurisdictions j ON j.jurisdiction_key = d.jurisdiction_key
 		WHERE d.source_key = $1 AND d.enabled = true
-	`, result.SourceKey).Scan(&result.Label)
+	`, result.SourceKey).Scan(&result.JurisdictionKey, &result.Kind, &result.Label)
 	if err == nil {
 		return result, nil
 	}
@@ -68,15 +72,19 @@ func ensureOBVSource(ctx context.Context, pool *pgxpool.Pool, client *openbeslui
 			break
 		}
 	}
-	switch {
-	case source == nil:
+	if source == nil {
 		return obvSource{}, fmt.Errorf("openbesluitvorming has no source %q; see https://openbesluitvorming.nl/api/sources", obvKey)
-	case source.IsAggregate:
-		return obvSource{}, fmt.Errorf("openbesluitvorming source %q is an aggregate of a whole supplier, not one council", obvKey)
-	case source.OrganizationType != "gemeente":
-		return obvSource{}, fmt.Errorf("openbesluitvorming source %q is a %s; only gemeenten are supported", obvKey, source.OrganizationType)
 	}
-	result.Label = source.Label
+	if source.IsAggregate {
+		return obvSource{}, fmt.Errorf("openbesluitvorming source %q is an aggregate of a whole supplier, not one council", obvKey)
+	}
+	jurisdiction, ok := openbesluitvorming.JurisdictionFor(*source)
+	if !ok {
+		return obvSource{}, fmt.Errorf("openbesluitvorming source %q is a %s; only gemeenten, provincies and waterschappen are supported", obvKey, source.OrganizationType)
+	}
+	result.JurisdictionKey = jurisdiction.Key
+	result.Kind = jurisdiction.Kind
+	result.Label = jurisdiction.Name
 
 	var cbsID *string
 	if statuses, err := client.FetchStatus(ctx); err == nil {
@@ -104,14 +112,16 @@ func ensureOBVSource(ctx context.Context, pool *pgxpool.Pool, client *openbeslui
 	}
 	defer tx.Rollback(ctx)
 
+	// municipality_code holds the CBS code, which provincies (PV..) and
+	// waterschappen (WS..) have too.
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO jurisdictions (jurisdiction_key, kind, name, country_code, municipality_code)
-		VALUES ($1, 'municipality', $2, 'NL', $3)
+		VALUES ($1, $2, $3, 'NL', $4)
 		ON CONFLICT (jurisdiction_key) DO UPDATE
 		SET name = EXCLUDED.name,
 		    municipality_code = COALESCE(EXCLUDED.municipality_code, jurisdictions.municipality_code),
 		    updated_at = now()
-	`, result.JurisdictionKey, result.Label, cbsID); err != nil {
+	`, result.JurisdictionKey, result.Kind, result.Label, cbsID); err != nil {
 		return obvSource{}, fmt.Errorf("register jurisdiction %s: %w", result.JurisdictionKey, err)
 	}
 	if _, err := tx.Exec(ctx, `
@@ -474,12 +484,13 @@ func deriveOBVParties(ctx context.Context, pool *pgxpool.Pool, source obvSource)
 		INSERT INTO parties (
 			party_key, source_key, jurisdiction_key, source_id,
 			short_name, name, seats, active_from, active_to,
-			source_updated_at, source_deleted, raw_collection, updated_at
+			source_updated_at, source_deleted, raw_collection, appointed, updated_at
 		)
 		SELECT $1 || ':' || s.party_source_id, $1, $2, s.party_source_id,
-		       regexp_replace(n.party_name, '^(fractie|raadsleden)\s+', '', 'i'), n.party_name, se.seats, s.first_at::date,
+		       regexp_replace(regexp_replace(n.party_name, '^(fractie|raadsleden)\s+', '', 'i'), '\s*\((statenleden|statenlid)\)$', '', 'i'),
+		       n.party_name, se.seats, s.first_at::date,
 		       CASE WHEN s.last_at < l.voted_at - interval '60 days' THEN s.last_at::date END,
-		       s.last_at, false, $3, now()
+		       s.last_at, false, $3, s.party_source_id = ANY($4::text[]), now()
 		FROM spans s
 		JOIN names n ON n.party_source_id = s.party_source_id AND n.rn = 1
 		JOIN seats se ON se.party_source_id = s.party_source_id
@@ -492,9 +503,10 @@ func deriveOBVParties(ctx context.Context, pool *pgxpool.Pool, source obvSource)
 		              active_to = EXCLUDED.active_to,
 		              source_updated_at = EXCLUDED.source_updated_at,
 		              source_deleted = false,
+		              appointed = EXCLUDED.appointed,
 		              updated_at = now()
 		RETURNING source_id
-	`, source.SourceKey, source.JurisdictionKey, obvDerivedPartyRaw)
+	`, source.SourceKey, source.JurisdictionKey, obvDerivedPartyRaw, appointedPartySourceIDs(source))
 	if err != nil {
 		return 0, err
 	}
@@ -526,6 +538,18 @@ func deriveOBVParties(ctx context.Context, pool *pgxpool.Pool, source obvSource)
 		return 0, err
 	}
 	return len(current), nil
+}
+
+// appointedPartySourceIDs lists the party source ids of geborgde zetels for
+// a waterschap: nobody votes for them, so the stemwijzer leaves them out.
+func appointedPartySourceIDs(source obvSource) []string {
+	ids := []string{}
+	if source.Kind == openbesluitvorming.KindWaterBoard {
+		for _, key := range openbesluitvorming.AppointedSeatKeys() {
+			ids = append(ids, "party:"+key)
+		}
+	}
+	return ids
 }
 
 func obvMotionKey(source obvSource, entityID string) string {

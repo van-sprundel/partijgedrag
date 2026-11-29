@@ -7,12 +7,17 @@ import (
 	"unicode/utf8"
 )
 
+// Staten and algemeen besturen write in the plural ("Verzoeken het college",
+// "Roepen GS op"). A plural verb only counts with its addressee, so a wrapped
+// line that happens to start with "vragen" stays part of its sentence.
+const pluralAsk = `(?:verzoeken|vragen|dragen|roepen) (?:het|de|gedeputeerde|gs|d&h)\b|spreken uit|geven (?:het|de) \pL+(?: \pL+)? opdracht`
+
 var (
-	sectionHeading      = regexp.MustCompile(`^(constaterende|constaterend|overwegende|overwegend|concluderende|van mening|is van mening|spreekt|verzoekt|vraagt|draagt|roept|geeft (?:het|de) \pL+(?: \pL+)? opdracht)\b`)
-	midLineHeading      = regexp.MustCompile(`[;.,]\s+(Constaterende|Overwegende|Spreekt uit|Verzoekt|Vraagt|Draagt|Roept|Geeft (?:het|de) \pL+(?: \pL+)? opdracht)\b`)
+	sectionHeading      = regexp.MustCompile(`^(constaterende|constaterend|overwegende|overwegend|concluderende|van mening|is van mening|spreekt|verzoekt|vraagt|draagt|roept|geeft (?:het|de) \pL+(?: \pL+)? opdracht|` + pluralAsk + `)\b`)
+	midLineHeading      = regexp.MustCompile(`[;.,]\s+(Constaterende|Overwegende|Spreekt uit|Verzoekt|Vraagt|Draagt|Roept|Geeft (?:het|de) \pL+(?: \pL+)? opdracht|(?i:` + pluralAsk + `))`)
 	trailingConjunction = regexp.MustCompile(`;\s*en(?:\s+dat)?$`)
-	endOfBody           = regexp.MustCompile(`^(en gaat over|en gaat tot de orde|gaat over tot de orde|ingediend door|indiener|indieners|namens|ondertekend|ondertekening|toelichting)\b`)
-	closingFormula      = regexp.MustCompile(`(?i)(?:(?:^|\s)\S{1,3}\s+)?\b(?:g?aat over tot de|over tot de orde|tot de orde van de dag)\b`)
+	endOfBody           = regexp.MustCompile(`^(en gaat over|en gaan over|en gaat tot de orde|gaat over tot de orde|gaan over tot de orde|ingediend door|indiener|indieners|namens|ondertekend|ondertekening|toelichting)\b`)
+	closingFormula      = regexp.MustCompile(`(?i)(?:(?:^|\s)\S{1,3}\s+)?\b(?:g?aa[tn] over tot de|over tot de orde|tot de orde van de dag)\b`)
 	footnote            = regexp.MustCompile(`^\d{1,2}\s*(?:\[|https?:|www\.)`)
 	markdownLink        = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
 	listMarker          = regexp.MustCompile(`^(?:[-•–·*▪]\s*|\d{1,2}[.)]\s+|[a-z][.)]\s+)`)

@@ -67,6 +67,7 @@ func LoadParties(ctx context.Context, pool *pgxpool.Pool, options PartyListOptio
 		FROM parties
 		WHERE jurisdiction_key = $1
 		  AND source_deleted = false
+		  AND appointed = false
 		  AND ($2::boolean = false OR active_to IS NULL OR active_to >= CURRENT_DATE)
 		  AND ($3::timestamptz IS NULL OR active_to IS NULL OR active_to >= $3)
 		  AND ($4::timestamptz IS NULL OR active_from IS NULL OR active_from < $4)

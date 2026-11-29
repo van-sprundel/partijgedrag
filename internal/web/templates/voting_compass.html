@@ -6,7 +6,7 @@
     </div>
     {{/* The 20 matches REQUIRED_ANSWERS in the script below. */}}
     {{ with .Council }}
-      <p class="lead">Elke stelling is een echte motie waarover de gemeenteraad van {{ .Name }} heeft gestemd. U kiest steeds: vóór, tegen of overslaan. Na 20 antwoorden ziet u welke fracties het vaakst hetzelfde stemden als u.</p>
+      <p class="lead">Elke stelling is een echte motie waarover {{ .Body }} {{ if eq .Kind.Kind "province" }}hebben{{ else }}heeft{{ end }} gestemd. U kiest steeds: vóór, tegen of overslaan. Na 20 antwoorden ziet u welke fracties het vaakst hetzelfde stemden als u.</p>
     {{ else }}
       <p class="lead">Elke stelling is een echte motie waarover de Tweede Kamer heeft gestemd. U kiest steeds: vóór, tegen of overslaan. Na 20 antwoorden ziet u welke partijen het vaakst hetzelfde stemden als u.</p>
     {{ end }}
@@ -94,8 +94,9 @@
       };
       const JURISDICTION = {{ .Jurisdiction }};
       const SINCE = {{ with .Council }}{{ with .Since }}{{ .Format "2006-01-02" }}{{ else }}""{{ end }}{{ else }}""{{ end }};
+      const CURRENT = {{ with .Council }}{{ .Current }}{{ else }}""{{ end }};
       const summaryParts = SINCE
-        ? [`Moties van de huidige raad, sinds ${new Date(SINCE).toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric" })}`]
+        ? [`Moties van ${CURRENT}, sinds ${new Date(SINCE).toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric" })}`]
         : [periodNames[profile.period] || "Alle periodes"];
       const categoryCount = profile.categories.length;
       summaryParts.push(categoryCount === 0 ? "alle onderwerpen" : `${categoryCount} ${categoryCount === 1 ? "onderwerp" : "onderwerpen"}`);
@@ -133,12 +134,13 @@
           .trim();
         return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
       };
-      const ASK_VERB = /^\s*(verzoekt|vraagt|draagt|roept|geeft)\b/i;
+      const VERBS = "verzoekt|vraagt|draagt|roept|geeft|verzoeken|vragen|dragen|roepen|geven";
+      const ASK_VERB = new RegExp(`^\\s*(${VERBS})\\b`, "i");
       const isAsk = (bullet) => ASK_VERB.test(bullet);
-      const VERB_CHOICE = /^\s*(?:verzoekt|vraagt|draagt|roept|geeft)\b[^/]{0,60}\/\s*(?=(?:verzoekt|vraagt|draagt|roept|geeft)\b)/i;
-      const CLOSING = { draagt: "op", roept: "op", geeft: "opdracht" };
+      const VERB_CHOICE = new RegExp(`^\\s*(?:${VERBS})\\b[^/]{0,60}\\/\\s*(?=(?:${VERBS})\\b)`, "i");
+      const CLOSING = { draagt: "op", roept: "op", geeft: "opdracht", dragen: "op", roepen: "op", geven: "opdracht" };
 
-      const ADDRESSEE = /^(de (?:demissionaire )?regering|het (?:demissionaire )?kabinet|de minister-president|de premier|de ministers?|de staatssecretaris(?:sen)?|het presidium|de voorzitter|de griffier|de kamer|het college(?: van (?:burgemeester en wethouders|b\s*(?:&|en)\s*w))?|de burgemeester|de (?:gemeente)?raad|de wethouders?|de griffie)\b/i;
+      const ADDRESSEE = /^(de (?:demissionaire )?regering|het (?:demissionaire )?kabinet|de minister-president|de premier|de ministers?|de staatssecretaris(?:sen)?|het presidium|de voorzitter|de griffier|de kamer|het college(?: van (?:burgemeester en wethouders|b\s*(?:&|en)\s*w|gedeputeerde staten|gs|dijkgraaf en (?:hoog)?heemraden|d\s*(?:&|en)\s*h))?|de burgemeester|de (?:gemeente)?raad|de wethouders?|de griffie|gedeputeerde staten|gs|de gedeputeerden?|(?:provinciale )?staten|de commissaris van de koning|het (?:dagelijks|algemeen) bestuur|de dijkgraaf|de verenigde vergadering|de vv)\b/i;
       const PORTFOLIO = /^ (?:van|voor) (?:de |het )?[A-Z][^\s,]*(?:(?:,| en| van| voor)? (?:de |het )?[A-Z][^\s,]*)*/;
       const LINKING = /^,?\s*(?:(?:tevens|voorts|daarnaast|eveneens|bovendien|verder|ook|ten slotte|tot slot|daarbij)\s+)*(?:om\s+)?/i;
       const tidy = (text) => text.replace(/\s*\(\s*\)/g, "").replace(/\s+/g, " ").replace(/[\s;,.:]+$/, "").trim();
@@ -149,7 +151,14 @@
         let addressee = "";
         const who = rest.match(ADDRESSEE);
         if (who) {
-          addressee = who[0].toLowerCase().replace("kamer", "Kamer").replace(/\bb\s*(?:&|en)\s*w$/, "B&W");
+          addressee = who[0].toLowerCase()
+            .replace("kamer", "Kamer")
+            .replace(/\bb\s*(?:&|en)\s*w$/, "B&W")
+            .replace(/\bd\s*(?:&|en)\s*h$/, "D&H")
+            .replace(/\bgs$/, "GS")
+            .replace(/\bvv$/, "VV")
+            .replace(/(gedeputeerde|provinciale) staten/, (name) => name.replace(/\b\w/g, (letter) => letter.toUpperCase()))
+            .replace("van de koning", "van de Koning");
           rest = rest.slice(who[0].length);
           const portfolio = /minister|staatssecretaris|voorzitter/.test(addressee) && rest.match(PORTFOLIO);
           if (portfolio) {
@@ -172,7 +181,7 @@
         const items = parts.length > 1 && parts.every((part) => /\bte\s/.test(part)) ? parts : [rest];
         return { addressee, items };
       };
-      const isReporting = (item) => /\b(kamer|raad|hierover|daarover)\b/i.test(item)
+      const isReporting = (item) => /\b(kamer|raad|staten|vv|bestuur|hierover|daarover)\b/i.test(item)
         && /\bte (informeren|rapporteren|sturen|delen)\b|op de hoogte te (houden|brengen)/i.test(item)
         && (item.match(/\bte\s/g) || []).length === 1;
       const contentWords = (text) => new Set(text.toLowerCase().match(/[\p{L}\d-]{4,}/gu) || []);
@@ -277,7 +286,7 @@
               <p class="eyebrow">${exhausted ? "Klaar" : "Even geduld"}</p>
               <h2>${exhausted ? "Er zijn geen stellingen meer met uw keuzes." : "Nieuwe stellingen worden geladen…"}</h2>
               <p>${missing > 0
-                ? `U heeft nog ${missing} ${missing === 1 ? "antwoord" : "antwoorden"} nodig voor een resultaat.${exhausted ? " Kies bij ‘Keuzes aanpassen’ een andere periode of meer onderwerpen om nieuwe stellingen te krijgen." : ""}`
+                ? `U heeft nog ${missing} ${missing === 1 ? "antwoord" : "antwoorden"} nodig voor een resultaat.${exhausted ? ` Kies bij ‘Keuzes aanpassen’ ${SINCE ? "meer onderwerpen" : "een andere periode of meer onderwerpen"} om nieuwe stellingen te krijgen.` : ""}`
                 : "U heeft genoeg antwoorden. Bekijk uw resultaat, of beantwoord meer stellingen: hoe meer antwoorden, hoe betrouwbaarder de uitslag."}</p>
               <div class="compass-done-actions">
                 ${missing > 0 ? "" : `<button type="button" id="compass-done-results" class="btn">Bekijk resultaat</button>`}

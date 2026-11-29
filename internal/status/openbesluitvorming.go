@@ -80,7 +80,7 @@ func LoadOBVReport(ctx context.Context, pool *pgxpool.Pool, sourceKey string) (O
 			       EXISTS (SELECT 1 FROM jsonb_array_elements_text(COALESCE(m.bullet_points, '[]'::jsonb)) b
 			               WHERE b ~* '^spreekt') AS has_statement,
 			       EXISTS (SELECT 1 FROM jsonb_array_elements_text(COALESCE(m.bullet_points, '[]'::jsonb)) b
-			               WHERE b ILIKE 'verzoekt%') AS has_verzoekt
+			               WHERE b ~* '^verzoek(t|en)\M') AS has_verzoekt
 			FROM motions m
 			LEFT JOIN raw_records r ON r.source_key = m.source_key AND r.collection = 'Motion' AND r.source_id = m.source_id
 			WHERE m.source_key = $1 AND m.source_deleted = false

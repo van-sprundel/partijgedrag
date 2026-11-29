@@ -3,7 +3,7 @@
 {{ define "description" }}{{ range $i, $match := .Results.Matches }}{{ if lt $i 3 }}{{ if $i }}, {{ end }}{{ $match.PartyName }} {{ printf "%.0f%%" $match.Match }}{{ end }}{{ end }}{{ if .Results.Matches }} · {{ end }}{{ len .Results.Session.Answers }} stellingen beantwoord{{ end }}
 {{ define "content" }}
   <section class="section">
-    <p class="eyebrow">Stemwijzer{{ with .Council }} gemeenteraad {{ .Name }}{{ end }} · {{ time .Results.Session.CreatedAt }}</p>
+    <p class="eyebrow">Stemwijzer{{ with .Council }} {{ .Short }}{{ end }} · {{ time .Results.Session.CreatedAt }}</p>
     <div class="section-heading">
       <h1>Uw resultaat</h1>
       <span class="muted">{{ len .Results.Session.Answers }} antwoorden</span>

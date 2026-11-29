@@ -43,7 +43,7 @@ type VotingCompassOptions struct {
 
 const longAskChars = 350
 
-const AskBulletPattern = `^(verzoekt|vraagt|draagt|roept|geeft)\M`
+const AskBulletPattern = `^(verzoekt|vraagt|draagt|roept|geeft|verzoeken|vragen|dragen|roepen|geven)\M`
 
 func LoadVotingCompassMotions(ctx context.Context, pool *pgxpool.Pool, options VotingCompassOptions) ([]VotingCompassMotion, error) {
 	jurisdiction := options.Jurisdiction
@@ -106,11 +106,13 @@ func LoadVotingCompassMotions(ctx context.Context, pool *pgxpool.Pool, options V
 			  -- Open Besluitvorming can carry a council motion twice, each copy
 			  -- with its own document and the same votes. Keep the first copy.
 			  -- Not for the Kamer: there title is the dossier, shared by many motions.
-			  AND ($1 NOT LIKE 'nl-gemeente-%' OR NOT EXISTS (
+			  AND ($1 = 'nl-tweede-kamer' OR NOT EXISTS (
 			      SELECT 1 FROM motions twin
 			      WHERE twin.jurisdiction_key = m.jurisdiction_key
 			        AND twin.title = m.title
-			        AND twin.proposed_at = m.proposed_at
+			        -- Copies can differ in time of day: the meeting date alone
+			        -- for one, the start of the meeting for the other.
+			        AND (twin.proposed_at AT TIME ZONE 'Europe/Amsterdam')::date = (m.proposed_at AT TIME ZONE 'Europe/Amsterdam')::date
 			        AND twin.motion_key < m.motion_key
 			        AND twin.source_deleted = false
 			        AND twin.votes_synced_at IS NOT NULL
@@ -155,6 +157,12 @@ func LoadVotingCompassMotions(ctx context.Context, pool *pgxpool.Pool, options V
 			            AND v.vote_type IN ('Voor', 'Tegen')
 			            AND v.source_deleted = false
 			            AND v.mistake = false
+			            AND NOT EXISTS (
+			                SELECT 1 FROM parties ap
+			                WHERE ap.source_key = v.source_key
+			                  AND ap.source_id = v.party_source_id
+			                  AND ap.appointed
+			            )
 			          GROUP BY v.party_source_id
 			          HAVING SUM(CASE WHEN v.vote_type = 'Voor' THEN 1 ELSE 0 END)
 			              <> SUM(CASE WHEN v.vote_type = 'Tegen' THEN 1 ELSE 0 END)
@@ -179,6 +187,8 @@ func LoadVotingCompassMotions(ctx context.Context, pool *pgxpool.Pool, options V
 			WHERE v.source_deleted = false
 			  AND v.mistake = false
 			  AND v.vote_type IN ('Voor', 'Tegen')
+			  -- Geborgde zetels are appointed: nobody can vote for them.
+			  AND p.appointed IS NOT TRUE
 			GROUP BY v.motion_key,
 			         v.party_source_id,
 			         COALESCE(p.short_name, v.party_name, v.actor_name, v.party_source_id, 'unknown')

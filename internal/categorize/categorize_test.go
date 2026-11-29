@@ -105,3 +105,32 @@ func TestMatchTitleAndSubjectCombined(t *testing.T) {
 		t.Errorf("expected nil for empty text, got %v", matches)
 	}
 }
+
+func TestMatchPrefixKeyword(t *testing.T) {
+	matcher := newTestMatcher(t, []Category{
+		{CategoryKey: "waterveiligheid", Keywords: []string{"dijk*"}},
+	})
+
+	if matches := matcher.MatchText("Versnel de dijkversterking"); !slices.Contains(matches, "waterveiligheid") {
+		t.Errorf("expected prefix match in 'dijkversterking', got %v", matches)
+	}
+	if matches := matcher.MatchText("Geen nieuwe zeedijk"); len(matches) != 0 {
+		t.Errorf("expected no match in the middle of 'zeedijk', got %v", matches)
+	}
+}
+
+func TestMatchMotionNeedsTwoMentionsInContext(t *testing.T) {
+	matcher := newTestMatcher(t, []Category{
+		{CategoryKey: "economie", Keywords: []string{"economie", "ondernemer*"}},
+		{CategoryKey: "ov", Keywords: []string{"buslijn*"}},
+	})
+
+	matches := matcher.MatchMotion("Behoud buslijn 59", "overwegende dat de economie ervan profiteert")
+	if !slices.Equal(matches, []string{"ov"}) {
+		t.Errorf("one mention in the considerations should not count, got %v", matches)
+	}
+	matches = matcher.MatchMotion("Behoud buslijn 59", "overwegende dat de economie en ondernemers ervan profiteren")
+	if !slices.Equal(matches, []string{"economie", "ov"}) {
+		t.Errorf("two mentions in the considerations should count, got %v", matches)
+	}
+}

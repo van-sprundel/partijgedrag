@@ -2,6 +2,7 @@ package categorize
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -31,7 +32,8 @@ type compiledCategory struct {
 // NewMatcher compiles keyword patterns that match whole words only, so a
 // keyword like "eu" does not match inside "euro". Boundaries are based on
 // Unicode letters/digits because Go's \b is ASCII-only and mishandles Dutch
-// diacritics such as "patiënt".
+// diacritics such as "patiënt". A keyword ending in * matches every word that
+// starts with it, for compounds: "dijk*" matches "dijkversterking".
 func NewMatcher(categories []Category) (*Matcher, error) {
 	compiled := make([]compiledCategory, 0, len(categories))
 	for _, category := range categories {
@@ -41,7 +43,11 @@ func NewMatcher(categories []Category) (*Matcher, error) {
 			if keyword == "" {
 				continue
 			}
-			pattern, err := regexp.Compile(`(^|[^\p{L}\p{N}])` + regexp.QuoteMeta(keyword) + `([^\p{L}\p{N}]|$)`)
+			end := `([^\p{L}\p{N}]|$)`
+			if prefix, ok := strings.CutSuffix(keyword, "*"); ok {
+				keyword, end = prefix, ""
+			}
+			pattern, err := regexp.Compile(`(^|[^\p{L}\p{N}])` + regexp.QuoteMeta(keyword) + end)
 			if err != nil {
 				return nil, fmt.Errorf("compile keyword %q for category %s: %w", keyword, category.CategoryKey, err)
 			}
@@ -58,7 +64,42 @@ func NewMatcher(categories []Category) (*Matcher, error) {
 // Match returns the category keys whose keywords appear in the motion's
 // title or subject. A motion can match multiple categories.
 func (matcher *Matcher) Match(title *string, subject *string) []string {
-	searchText := strings.ToLower(strings.TrimSpace(stringValue(title) + " " + stringValue(subject)))
+	return matcher.MatchText(stringValue(title) + " " + stringValue(subject))
+}
+
+// contextHits is how often a category's keywords must occur in a motion's
+// considerations to count. Those are long and full of asides ("financiële
+// middelen", "economische ontwikkeling"), where one mention says little.
+const contextHits = 2
+
+// MatchMotion matches a council motion: one keyword in core (title and asks)
+// is enough, the context (the considerations) needs contextHits mentions.
+func (matcher *Matcher) MatchMotion(core string, context string) []string {
+	core = strings.ToLower(core)
+	context = strings.ToLower(context)
+	matches := []string{}
+	for _, category := range matcher.categories {
+		hits := 0
+		for _, pattern := range category.patterns {
+			if pattern.MatchString(core) {
+				hits = contextHits
+				break
+			}
+			hits += len(pattern.FindAllStringIndex(context, contextHits))
+			if hits >= contextHits {
+				break
+			}
+		}
+		if hits >= contextHits {
+			matches = append(matches, category.categoryKey)
+		}
+	}
+	return matches
+}
+
+// MatchText returns the category keys whose keywords appear in text.
+func (matcher *Matcher) MatchText(text string) []string {
+	searchText := strings.ToLower(strings.TrimSpace(text))
 	if searchText == "" {
 		return nil
 	}
@@ -85,10 +126,13 @@ func LoadCategories(ctx context.Context, pool *pgxpool.Pool, jurisdiction string
 		return copyCategories(cached.([]Category)), nil
 	}
 
+	// A jurisdiction has its own themes (the Kamer) or shares those of its
+	// kind (every provincie the same set).
 	rows, err := pool.Query(ctx, `
 		SELECT category_key, name, kind, keywords
 		FROM categories
 		WHERE jurisdiction_key = $1
+		   OR jurisdiction_kind = (SELECT kind FROM jurisdictions WHERE jurisdiction_key = $1)
 		ORDER BY kind, name
 	`, jurisdiction)
 	if err != nil {
@@ -134,6 +178,9 @@ type Stats struct {
 	Assignments    int
 }
 
+// ErrNoCategories means the jurisdiction has no themes to assign.
+var ErrNoCategories = errors.New("no categories found")
+
 // Run assigns categories to motions that have not been categorized yet.
 // Motions are marked with categorized_at even when nothing matches, so each
 // motion is evaluated once; use Recategorize after changing keywords.
@@ -158,7 +205,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, options Options) (Stats, error
 		return Stats{}, err
 	}
 	if len(categories) == 0 {
-		return Stats{}, fmt.Errorf("no categories found for jurisdiction %s, run migrate first", jurisdiction)
+		return Stats{}, fmt.Errorf("%w for jurisdiction %s, run migrate first", ErrNoCategories, jurisdiction)
 	}
 	matcher, err := NewMatcher(categories)
 	if err != nil {
@@ -175,7 +222,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, options Options) (Stats, error
 			break
 		}
 
-		motions, err := loadUncategorizedMotions(ctx, pool, jurisdiction, limit)
+		motions, err := loadUncategorizedMotions(ctx, pool, jurisdiction, limit, jurisdiction != "nl-tweede-kamer")
 		if err != nil {
 			return stats, err
 		}
@@ -198,21 +245,48 @@ func Run(ctx context.Context, pool *pgxpool.Pool, options Options) (Stats, error
 }
 
 type motionText struct {
-	MotionKey string
-	Title     *string
-	Subject   *string
+	MotionKey    string
+	Title        *string
+	Subject      *string
+	BulletPoints []string
 }
 
-func loadUncategorizedMotions(ctx context.Context, pool *pgxpool.Pool, jurisdiction string, limit int) ([]motionText, error) {
+var askBullet = regexp.MustCompile(`(?i)^\s*(verzoekt|vraagt|draagt|roept|geeft|verzoeken|vragen|dragen|roepen|geven)\b`)
+
+// match splits a motion into what it asks (title and requests) and why (the
+// considerations). Kamer motions have no text here: title and subject.
+func (motion motionText) match(matcher *Matcher) []string {
+	if motion.BulletPoints == nil {
+		return matcher.Match(motion.Title, motion.Subject)
+	}
+	core := []string{stringValue(motion.Title), stringValue(motion.Subject)}
+	var context []string
+	for _, bullet := range motion.BulletPoints {
+		if askBullet.MatchString(bullet) {
+			core = append(core, bullet)
+		} else {
+			context = append(context, bullet)
+		}
+	}
+	return matcher.MatchMotion(strings.Join(core, " "), strings.Join(context, " "))
+}
+
+// loadUncategorizedMotions returns motions still to categorize. Council motion
+// titles are a few words ("Geen woning te veel"), so withText also loads the
+// motion text, and waits for it: a motion is only taken once its document has
+// been fetched (or tried).
+func loadUncategorizedMotions(ctx context.Context, pool *pgxpool.Pool, jurisdiction string, limit int, withText bool) ([]motionText, error) {
 	rows, err := pool.Query(ctx, `
-		SELECT motion_key, title, subject
+		SELECT motion_key, title, subject,
+		       CASE WHEN $3 THEN ARRAY(SELECT jsonb_array_elements_text(COALESCE(bullet_points, '[]'::jsonb))) END
 		FROM motions
 		WHERE jurisdiction_key = $1
 		  AND source_deleted = false
 		  AND categorized_at IS NULL
+		  AND (NOT $3 OR bullet_points IS NOT NULL OR document_synced_at IS NOT NULL)
 		ORDER BY motion_key
 		LIMIT $2
-	`, jurisdiction, limit)
+	`, jurisdiction, limit, withText)
 	if err != nil {
 		return nil, err
 	}
@@ -221,7 +295,7 @@ func loadUncategorizedMotions(ctx context.Context, pool *pgxpool.Pool, jurisdict
 	motions := []motionText{}
 	for rows.Next() {
 		var motion motionText
-		if err := rows.Scan(&motion.MotionKey, &motion.Title, &motion.Subject); err != nil {
+		if err := rows.Scan(&motion.MotionKey, &motion.Title, &motion.Subject, &motion.BulletPoints); err != nil {
 			return nil, err
 		}
 		motions = append(motions, motion)
@@ -240,7 +314,7 @@ func storeAssignments(ctx context.Context, pool *pgxpool.Pool, matcher *Matcher,
 	assignments := 0
 	batch := &pgx.Batch{}
 	for _, motion := range motions {
-		categoryKeys := matcher.Match(motion.Title, motion.Subject)
+		categoryKeys := motion.match(matcher)
 		if len(categoryKeys) > 0 {
 			matched++
 		}

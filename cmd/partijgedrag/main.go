@@ -113,6 +113,7 @@ func runMaintenanceCategorize(ctx context.Context, database *db.DB, args []strin
 	batchSize := flags.Int("batch-size", 500, "motions to categorize per batch")
 	maxMotions := flags.Int("max-motions", 0, "maximum motions to categorize, 0 means all")
 	recategorize := flags.Bool("recategorize", false, "clear existing assignments and evaluate all motions again")
+	jurisdiction := flags.String("jurisdiction", "nl-tweede-kamer", "jurisdiction key, e.g. nl-provincie-limburg")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -127,6 +128,7 @@ func runMaintenanceCategorize(ctx context.Context, database *db.DB, args []strin
 	}
 
 	stats, err := categorize.Run(ctx, database.Pool, categorize.Options{
+		Jurisdiction: *jurisdiction,
 		BatchSize:    *batchSize,
 		MaxMotions:   *maxMotions,
 		Recategorize: *recategorize,
@@ -820,7 +822,7 @@ func usage() error {
   partijgedrag ingest openbesluitvorming motion-documents --source=KEY [--limit=N] [--reparse]
   partijgedrag sync openbesluitvorming [--source=KEY[,KEY...]] [--document-limit=N]
   partijgedrag maintenance fail-stale-runs [--older-than=1h] [--limit=N] [--apply]
-  partijgedrag maintenance categorize [--batch-size=N] [--max-motions=N] [--recategorize]
+  partijgedrag maintenance categorize [--jurisdiction=KEY] [--batch-size=N] [--max-motions=N] [--recategorize]
   partijgedrag status ingestion-runs [--limit=N] [--pipeline=NAME] [--failed]
   partijgedrag status summary
   partijgedrag status vote-backfill [--resync-after=168h]

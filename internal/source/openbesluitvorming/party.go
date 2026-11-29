@@ -17,6 +17,11 @@ var fillerWords = map[string]bool{
 	"burgerraadsleden":     true,
 	"burgercommissieleden": true,
 	"steunfractie":         true,
+	"statenfractie":        true,
+	"statenleden":          true,
+	"statenlid":            true,
+	"ableden":              true,
+	"ablid":                true,
 }
 
 var nationalAliases = map[string]string{

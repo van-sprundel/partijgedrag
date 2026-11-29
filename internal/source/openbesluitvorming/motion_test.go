@@ -56,10 +56,13 @@ func TestNumberAndTitle(t *testing.T) {
 	tests := map[string][2]string{
 		"M287 Transparant sparen voor Merwedelijn en Rijnenburglijn": {"M287", "Transparant sparen voor Merwedelijn en Rijnenburglijn"},
 		"A53 Tegenbegroting": {"A53", "Tegenbegroting"},
-		"M24-120 - Kansen verzilveren in Den Haag en Haarlem":             {"M24-120", "Kansen verzilveren in Den Haag en Haarlem"},
-		"01. Motie WV-FvD inzake Beperking stijging gemeentelijke lasten": {"01", "Motie WV-FvD inzake Beperking stijging gemeentelijke lasten"},
-		"Motie Behoud het sociaal goede":                                  {"", "Motie Behoud het sociaal goede"},
-		"Mobiliteitsplan":                                                 {"", "Mobiliteitsplan"},
+		"M24-120 - Kansen verzilveren in Den Haag en Haarlem":                            {"M24-120", "Kansen verzilveren in Den Haag en Haarlem"},
+		"01. Motie WV-FvD inzake Beperking stijging gemeentelijke lasten":                {"01", "Motie WV-FvD inzake Beperking stijging gemeentelijke lasten"},
+		"Motie Behoud het sociaal goede":                                                 {"", "Motie Behoud het sociaal goede"},
+		"Mobiliteitsplan":                                                                {"", "Mobiliteitsplan"},
+		"2e Gewijzigde Motie 3298 Wesseling inzake gezonde leefomgeving.":                {"3298", "gezonde leefomgeving"},
+		"Motie vreemd 3277 Kuiper c.s. inzake Onderzoek naar betere ondersteuning.":      {"3277", "Onderzoek naar betere ondersteuning"},
+		"Gewijzigde Motie 3239 Vaessen en Mülders c.s. inzake Veilig thuis in de nacht.": {"3239", "Veilig thuis in de nacht"},
 	}
 	for name, want := range tests {
 		number, title := MotionPayload{Name: name}.NumberAndTitle()

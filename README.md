@@ -81,12 +81,16 @@ go run ./cmd/partijgedrag sync tweedekamer
 
 The first full sync takes a while; rerunning it is incremental. See `go run ./cmd/partijgedrag` for all commands, including ingestion status and data-quality tooling.
 
-#### Municipal councils (pilot)
+#### Gemeenten, provincies and waterschappen (pilot)
+
+Source keys come from <https://openbesluitvorming.nl/api/sources>; any gemeente, provincie or waterschap is accepted. Only sources that publish votes per fractie end up in the stemwijzer (in November 2026: Provincie Limburg and Waterschap Hollandse Delta, besides Utrecht and Nijmegen).
 
 ```bash
-go run ./cmd/partijgedrag sync openbesluitvorming --source=utrecht,nijmegen --document-limit=200
-go run ./cmd/partijgedrag status openbesluitvorming --source=utrecht
+go run ./cmd/partijgedrag sync openbesluitvorming --source=utrecht,provincie_limburg,hollandse_delta --document-limit=200
+go run ./cmd/partijgedrag status openbesluitvorming --source=provincie_limburg
 ```
+
+Provincies and waterschappen share one set of themes per kind (migration `0013`), assigned after each sync from the motion title and text. After changing keywords, run `maintenance categorize --jurisdiction=nl-provincie-limburg --recategorize`. Geborgde zetels in a waterschap are kept out of the stemwijzer: they are appointed, not elected.
 
 ## Deployment
 

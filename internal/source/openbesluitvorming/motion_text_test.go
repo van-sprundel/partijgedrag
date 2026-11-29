@@ -46,6 +46,13 @@ func TestExtractBulletPointsFixtures(t *testing.T) {
 			first: "Constaterende dat in de begroting 2027 wordt uitgegaan van een aanzienlijke verhoging van de afvalstoffenheffing;",
 			last:  "Verzoekt het College aanvullende lastenverhogingen steeds afzonderlijk en volledig financieel te onderbouwen en uitdrukkelijk ter afweging aan de Gemeenteraad voor te leggen.",
 		},
+
+		{
+			file:  "limburg-3358-pem.md",
+			count: 16,
+			first: "Constaterende dat in de Programmabegroting 2027 de beschrijving en voortgang van de Provinciale Energiemaatschappij (PEM) mager zijn verwoord;",
+			last:  "Verzoeken Gedeputeerde Staten de rapportage te voorzien van een evaluatie en aanbevelingen ten behoeve van toekomstige beleids- en coalitievorming.",
+		},
 	}
 
 	for _, test := range tests {
@@ -178,5 +185,21 @@ e} gaat over tot de orde van de dag ! PRO Stadspartij Nijmegen D66 SP FvD CDA Vo
 	got := ExtractBulletPoints(markdown)
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestExtractBulletPointsPluralHeadings(t *testing.T) {
+	markdown := `Overwegende dat de bus 50 vaker moet rijden. Roepen het college van GS op met Arriva in gesprek te gaan;
+
+een snelle oplossing te vragen aan de vervoerder.
+
+En gaan over tot de orde van de dag.`
+	got := ExtractBulletPoints(markdown)
+	want := []string{
+		"Overwegende dat de bus 50 vaker moet rijden.",
+		"Roepen het college van GS op met Arriva in gesprek te gaan; een snelle oplossing te vragen aan de vervoerder.",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
