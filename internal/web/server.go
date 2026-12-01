@@ -124,30 +124,67 @@ func (server Server) Register(mux *http.ServeMux) {
 	}))
 
 	mux.HandleFunc("GET /", server.cached(cache.PolicyDynamic, server.home))
-	mux.HandleFunc("GET /about", server.cached(cache.PolicyDynamic, server.about))
-	mux.HandleFunc("GET /parties/{sourceID}/logo", server.partyLogo)
-	mux.HandleFunc("GET /party-likeness", server.cached(cache.PolicyDynamic, server.partyLikeness))
-	mux.HandleFunc("GET /party-likeness/compare", server.cached(cache.PolicyDynamic, server.partyComparison))
-	mux.HandleFunc("GET /party-focus", server.cached(cache.PolicyDynamic, server.partyFocus))
-	mux.HandleFunc("GET /coalition-analysis", server.cached(cache.PolicyDynamic, server.coalitionAnalysis))
-	mux.HandleFunc("GET /coalition-analysis/motions", server.cached(cache.PolicyDynamic, server.coalitionMotions))
-	mux.HandleFunc("GET /voting-compass", server.cached(cache.PolicyDynamic, server.votingCompass))
-	mux.HandleFunc("GET /voting-compass/settings", server.cached(cache.PolicyDynamic, server.votingCompassSettings))
+	mux.HandleFunc("GET /over", server.cached(cache.PolicyDynamic, server.about))
+	mux.HandleFunc("GET /partijen/{sourceID}/logo", server.partyLogo)
+	mux.HandleFunc("GET /partijgelijkenis", server.cached(cache.PolicyDynamic, server.partyLikeness))
+	mux.HandleFunc("GET /partijgelijkenis/vergelijk", server.cached(cache.PolicyDynamic, server.partyComparison))
+	mux.HandleFunc("GET /partijfocus", server.cached(cache.PolicyDynamic, server.partyFocus))
+	mux.HandleFunc("GET /coalitie", server.cached(cache.PolicyDynamic, server.coalitionAnalysis))
+	mux.HandleFunc("GET /coalitie/moties", server.cached(cache.PolicyDynamic, server.coalitionMotions))
+	mux.HandleFunc("GET /stemwijzer", server.cached(cache.PolicyDynamic, server.votingCompass))
+	mux.HandleFunc("GET /stemwijzer/instellingen", server.cached(cache.PolicyDynamic, server.votingCompassSettings))
 	for _, kind := range analysis.CouncilKinds {
 		index := "/" + kind.Path
 		mux.HandleFunc("GET "+index, server.cached(cache.PolicyDynamic, server.councils(kind)))
 		mux.Handle("GET "+index+"/{$}", http.RedirectHandler(index, http.StatusMovedPermanently))
+		mux.HandleFunc("GET "+index+"/{council}/moties", server.cached(cache.PolicyDynamic, server.councilMotions(kind)))
 		mux.HandleFunc("GET "+index+"/{council}/stemwijzer", server.cached(cache.PolicyDynamic, server.councilCompass(kind)))
 		mux.HandleFunc("GET "+index+"/{council}/stemwijzer/instellingen", server.cached(cache.PolicyDynamic, server.councilCompassSettings(kind)))
 	}
-	mux.HandleFunc("GET /compass/results/{sessionKey}", server.cached(cache.PolicyImmutable, server.compassResults))
+	mux.HandleFunc("GET /stemwijzer/resultaat/{sessionKey}", server.cached(cache.PolicyImmutable, server.compassResults))
 	// Internal ingestion diagnostics, including the CLI commands to run against
 	// the host. Nothing there is meaningful to a visitor, so it stays in dev.
 	if server.dev {
-		mux.HandleFunc("GET /data-quality", server.cached(cache.PolicyNoStore, server.dataQuality))
+		mux.HandleFunc("GET /datakwaliteit", server.cached(cache.PolicyNoStore, server.dataQuality))
 	}
-	mux.HandleFunc("GET /motions", server.cached(cache.PolicyDynamic, server.motions))
-	mux.HandleFunc("GET /motions/{motionKey}", server.cached(cache.PolicyDynamic, server.motion))
+	mux.HandleFunc("GET /moties", server.cached(cache.PolicyDynamic, server.motions))
+	mux.HandleFunc("GET /moties/{motionKey}", server.cached(cache.PolicyDynamic, server.motion))
+
+	// The English paths the site used before; shared links and bookmarks
+	// still point at them.
+	for old, path := range map[string]string{
+		"/about":                      "/over",
+		"/party-likeness":             "/partijgelijkenis",
+		"/party-likeness/compare":     "/partijgelijkenis/vergelijk",
+		"/party-focus":                "/partijfocus",
+		"/coalition-analysis":         "/coalitie",
+		"/coalition-analysis/motions": "/coalitie/moties",
+		"/voting-compass":             "/stemwijzer",
+		"/voting-compass/settings":    "/stemwijzer/instellingen",
+		"/motions":                    "/moties",
+	} {
+		mux.Handle("GET "+old, movedTo(func(*http.Request) string { return path }))
+	}
+	mux.Handle("GET /motions/{motionKey}", movedTo(func(request *http.Request) string {
+		return "/moties/" + url.PathEscape(request.PathValue("motionKey"))
+	}))
+	mux.Handle("GET /compass/results/{sessionKey}", movedTo(func(request *http.Request) string {
+		return "/stemwijzer/resultaat/" + url.PathEscape(request.PathValue("sessionKey"))
+	}))
+	mux.Handle("GET /parties/{sourceID}/logo", movedTo(func(request *http.Request) string {
+		return "/partijen/" + url.PathEscape(request.PathValue("sourceID")) + "/logo"
+	}))
+}
+
+// movedTo permanently redirects to the path target returns, keeping the query.
+func movedTo(target func(*http.Request) string) http.Handler {
+	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		location := target(request)
+		if request.URL.RawQuery != "" {
+			location += "?" + request.URL.RawQuery
+		}
+		http.Redirect(response, request, location, http.StatusMovedPermanently)
+	})
 }
 
 func (server Server) cached(policy cache.CachePolicy, next http.HandlerFunc) http.HandlerFunc {
@@ -237,6 +274,21 @@ func (server Server) about(response http.ResponseWriter, request *http.Request) 
 }
 
 func (server Server) motions(response http.ResponseWriter, request *http.Request) {
+	server.renderMotions(response, request, "nl-tweede-kamer", "/moties", nil, "", "")
+}
+
+func (server Server) councilMotions(kind analysis.CouncilKind) http.HandlerFunc {
+	return func(response http.ResponseWriter, request *http.Request) {
+		council, ok := server.loadCouncil(kind, response, request)
+		if !ok {
+			return
+		}
+		basePath := "/" + kind.Path + "/" + council.Slug() + "/moties"
+		server.renderMotions(response, request, council.JurisdictionKey, basePath, &council, "/"+kind.Path, councilCopy[kind.Kind].Title)
+	}
+}
+
+func (server Server) renderMotions(response http.ResponseWriter, request *http.Request, jurisdiction string, basePath string, council *analysis.Council, backURL string, backLabel string) {
 	query := request.URL.Query()
 	limit := clamp(parseInt(query.Get("limit"), 25), 1, 100)
 	offset := max(parseInt(query.Get("offset"), 0), 0)
@@ -244,14 +296,14 @@ func (server Server) motions(response http.ResponseWriter, request *http.Request
 	withVotes := query.Get("withVotes") == "true"
 	category := query.Get("category")
 
-	categories, err := categorize.LoadCategories(request.Context(), server.Pool, "nl-tweede-kamer")
+	categories, err := categorize.LoadCategories(request.Context(), server.Pool, jurisdiction)
 	if err != nil {
 		writeError(response, err)
 		return
 	}
 
 	motions, total, err := loadMotions(request.Context(), server.Pool, motionListOptions{
-		Jurisdiction: "nl-tweede-kamer",
+		Jurisdiction: jurisdiction,
 		Search:       search,
 		WithVotes:    withVotes,
 		Category:     category,
@@ -264,6 +316,10 @@ func (server Server) motions(response http.ResponseWriter, request *http.Request
 	}
 
 	page := motionsPage{
+		BasePath:   basePath,
+		Council:    council,
+		BackURL:    backURL,
+		BackLabel:  backLabel,
 		Motions:    motions,
 		Total:      total,
 		Limit:      limit,
@@ -274,10 +330,10 @@ func (server Server) motions(response http.ResponseWriter, request *http.Request
 		Categories: categories,
 	}
 	if offset > 0 {
-		page.PrevURL = motionsURL(search, withVotes, category, limit, max(offset-limit, 0))
+		page.PrevURL = motionsPathURL(basePath, search, withVotes, category, limit, max(offset-limit, 0))
 	}
 	if offset+limit < total {
-		page.NextURL = motionsURL(search, withVotes, category, limit, offset+limit)
+		page.NextURL = motionsPathURL(basePath, search, withVotes, category, limit, offset+limit)
 	}
 
 	server.render(response, "motions", page)
@@ -668,7 +724,7 @@ func (server Server) votingCompass(response http.ResponseWriter, request *http.R
 	// subject, or party yet. The profile is required to answer, so redirect to
 	// the settings page.
 	if request.URL.RawQuery == "" {
-		http.Redirect(response, request, "/voting-compass/settings", http.StatusSeeOther)
+		http.Redirect(response, request, "/stemwijzer/instellingen", http.StatusSeeOther)
 		return
 	}
 
@@ -681,7 +737,7 @@ func (server Server) votingCompass(response http.ResponseWriter, request *http.R
 	server.render(response, "voting_compass", votingCompassPage{
 		Jurisdiction: "nl-tweede-kamer",
 		Chamber:      "de Kamer",
-		SettingsURL:  "/voting-compass/settings",
+		SettingsURL:  "/stemwijzer/instellingen",
 		Periods:      periods,
 	})
 }
@@ -758,7 +814,7 @@ func (server Server) votingCompassSettings(response http.ResponseWriter, request
 		writeError(response, err)
 		return
 	}
-	page.CompassURL = "/voting-compass"
+	page.CompassURL = "/stemwijzer"
 	server.render(response, "voting_compass_settings", page)
 }
 
@@ -1236,6 +1292,10 @@ type votedMotion struct {
 }
 
 type motionsPage struct {
+	BasePath   string
+	Council    *analysis.Council
+	BackURL    string
+	BackLabel  string
 	Motions    []motion
 	Total      int
 	Limit      int
@@ -1370,25 +1430,25 @@ var councilCopy = map[string]councilsCopy{
 	analysis.Municipality.Kind: {
 		Title:       "Gemeenten",
 		Body:        "Gemeenteraad",
-		Lead:        "Ook in de gemeenteraad stemmen fracties over moties. Kies uw gemeente en stem zelf op echte moties uit de raad. Na elke stem ziet u welke fracties het meest met u meestemden.",
-		Description: "Stemgedrag in de gemeenteraad: stem zelf op echte raadsmoties en zie welke fracties het meest met u meestemden.",
-		Empty:       "Nog geen gemeenten geladen.",
+		Lead:        "Kies een gemeente om te stemmen op moties uit de gemeenteraad en te zien welke fracties het vaakst hetzelfde stemden als u.",
+		Description: "Stemgedrag in de gemeenteraad: stem op raadsmoties en zie welke fracties het vaakst hetzelfde stemden als u.",
+		Empty:       "Nog geen gemeenten beschikbaar.",
 	},
 	analysis.Province.Kind: {
 		Title:       "Provincies",
 		Body:        "Provinciale Staten",
-		Lead:        "In Provinciale Staten stemmen fracties over moties. Kies uw provincie en stem zelf op echte moties uit de Staten. Na elke stem ziet u welke fracties het meest met u meestemden.",
-		Description: "Stemgedrag in Provinciale Staten: stem zelf op echte statenmoties en zie welke fracties het meest met u meestemden.",
-		Coverage:    "Alleen provincies die per fractie publiceren hoe er gestemd is, staan hier.",
-		Empty:       "Nog geen provincies geladen.",
+		Lead:        "Kies een provincie om te stemmen op moties uit Provinciale Staten en te vergelijken met de fracties.",
+		Description: "Stemgedrag in Provinciale Staten: stem op statenmoties en zie welke fracties het vaakst hetzelfde stemden als u.",
+		Coverage:    "Alleen provincies die stemuitslagen per fractie publiceren, staan in dit overzicht.",
+		Empty:       "Nog geen provincies beschikbaar.",
 	},
 	analysis.WaterBoard.Kind: {
 		Title:       "Waterschappen",
 		Body:        "Algemeen bestuur",
-		Lead:        "Ook in het waterschap stemmen fracties over moties. Kies uw waterschap en stem zelf op echte moties uit het algemeen bestuur. Na elke stem ziet u welke fracties het meest met u meestemden.",
-		Description: "Stemgedrag in het waterschap: stem zelf op echte moties uit het algemeen bestuur en zie welke fracties het meest met u meestemden.",
-		Coverage:    "Alleen waterschappen die per fractie publiceren hoe er gestemd is, staan hier. Geborgde zetels tellen niet mee: die worden benoemd, niet gekozen.",
-		Empty:       "Nog geen waterschappen geladen.",
+		Lead:        "Kies een waterschap om te stemmen op moties uit het algemeen bestuur en te vergelijken met de fracties.",
+		Description: "Stemgedrag in het waterschap: stem op moties uit het algemeen bestuur en zie welke fracties het vaakst hetzelfde stemden als u.",
+		Coverage:    "Alleen waterschappen die stemuitslagen per fractie publiceren, staan in dit overzicht. Geborgde zetels zijn buiten beschouwing gelaten omdat zij niet gekozen worden.",
+		Empty:       "Nog geen waterschappen beschikbaar.",
 	},
 }
 
@@ -1516,6 +1576,10 @@ type partyPosition struct {
 }
 
 func motionsURL(search string, withVotes bool, category string, limit int, offset int) string {
+	return motionsPathURL("/moties", search, withVotes, category, limit, offset)
+}
+
+func motionsPathURL(basePath string, search string, withVotes bool, category string, limit int, offset int) string {
 	query := url.Values{}
 	if search != "" {
 		query.Set("search", search)
@@ -1533,9 +1597,9 @@ func motionsURL(search string, withVotes bool, category string, limit int, offse
 		query.Set("offset", strconv.Itoa(offset))
 	}
 	if encoded := query.Encode(); encoded != "" {
-		return "/motions?" + encoded
+		return basePath + "?" + encoded
 	}
-	return "/motions"
+	return basePath
 }
 
 func likenessParties(rows []analysis.PartyLikeness, logos map[string]bool) []likenessParty {
@@ -1726,7 +1790,7 @@ func partyLikenessURL(periodKey string, minCommon int) string {
 	if minCommon != 10 {
 		query.Set("minCommon", strconv.Itoa(minCommon))
 	}
-	return "/party-likeness?" + query.Encode()
+	return "/partijgelijkenis?" + query.Encode()
 }
 
 func partyComparisonURL(periodKey string, minCommon int, party1SourceID string, party2SourceID string, relation string, category string, limit int, offset int) string {
@@ -1749,7 +1813,7 @@ func partyComparisonURL(periodKey string, minCommon int, party1SourceID string, 
 	if offset > 0 {
 		query.Set("offset", strconv.Itoa(offset))
 	}
-	return "/party-likeness/compare?" + query.Encode()
+	return "/partijgelijkenis/vergelijk?" + query.Encode()
 }
 
 // compareURL links a likeness matrix cell to the comparison page, and returns
@@ -1775,7 +1839,7 @@ func coalitionAnalysisURL(periodKey string, minCommon int) string {
 	if minCommon != 5 {
 		query.Set("minCommon", strconv.Itoa(minCommon))
 	}
-	return "/coalition-analysis?" + query.Encode()
+	return "/coalitie?" + query.Encode()
 }
 
 func coalitionMotionsURL(periodKey string, partySourceID string, partyName string, relation string, limit int, offset int, minCommon string) string {
@@ -1793,7 +1857,7 @@ func coalitionMotionsURL(periodKey string, partySourceID string, partyName strin
 	if minCommon != "" && minCommon != "5" {
 		query.Set("minCommon", minCommon)
 	}
-	return "/coalition-analysis/motions?" + query.Encode()
+	return "/coalitie/moties?" + query.Encode()
 }
 
 func selectedCabinetPeriod(periods []analysis.CabinetPeriod, periodKey string) (analysis.CabinetPeriod, error) {

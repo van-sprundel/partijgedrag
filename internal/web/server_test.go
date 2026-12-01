@@ -25,13 +25,13 @@ func TestNewParsesTemplates(t *testing.T) {
 
 func TestPartyComparisonURL(t *testing.T) {
 	got := partyComparisonURL("rutte-iv", 10, "vvd-id", "nsc-id", "disagree", "", 25, 0)
-	want := "/party-likeness/compare?party1=vvd-id&party2=nsc-id&period=rutte-iv"
+	want := "/partijgelijkenis/vergelijk?party1=vvd-id&party2=nsc-id&period=rutte-iv"
 	if got != want {
 		t.Fatalf("partyComparisonURL() = %q, want %q", got, want)
 	}
 
 	got = partyComparisonURL("rutte-iv", 25, "vvd-id", "nsc-id", "agree", "zorg-en-gezondheid", 50, 50)
-	want = "/party-likeness/compare?category=zorg-en-gezondheid&limit=50&minCommon=25&offset=50&party1=vvd-id&party2=nsc-id&period=rutte-iv&relation=agree"
+	want = "/partijgelijkenis/vergelijk?category=zorg-en-gezondheid&limit=50&minCommon=25&offset=50&party1=vvd-id&party2=nsc-id&period=rutte-iv&relation=agree"
 	if got != want {
 		t.Fatalf("partyComparisonURL() = %q, want %q", got, want)
 	}
@@ -105,7 +105,7 @@ func TestComparisonRelationViewsHandleUnknownCategory(t *testing.T) {
 
 func TestMotionsURL(t *testing.T) {
 	got := motionsURL("zorg wonen", true, "zorg-en-gezondheid", 50, 100)
-	want := "/motions?category=zorg-en-gezondheid&limit=50&offset=100&search=zorg+wonen&withVotes=true"
+	want := "/moties?category=zorg-en-gezondheid&limit=50&offset=100&search=zorg+wonen&withVotes=true"
 	if got != want {
 		t.Fatalf("motionsURL() = %q, want %q", got, want)
 	}
@@ -113,7 +113,7 @@ func TestMotionsURL(t *testing.T) {
 
 func TestCoalitionMotionsURL(t *testing.T) {
 	got := coalitionMotionsURL("rutte-iv", "party-id", "ChristenUnie", "against", 25, 50, "10")
-	want := "/coalition-analysis/motions?limit=25&minCommon=10&offset=50&partyName=ChristenUnie&partySourceId=party-id&period=rutte-iv&relation=against"
+	want := "/coalitie/moties?limit=25&minCommon=10&offset=50&partyName=ChristenUnie&partySourceId=party-id&period=rutte-iv&relation=against"
 	if got != want {
 		t.Fatalf("coalitionMotionsURL() = %q, want %q", got, want)
 	}
@@ -231,6 +231,6 @@ func TestSharePreviewMeta(t *testing.T) {
 	html = render("about", nil)
 	expect(html,
 		`<meta property="og:title" content="Over - Partijgedrag">`,
-		`<meta property="og:description" content="Geen woorden, maar daden:`,
+		`<meta property="og:description" content="Stemgedrag van politieke partijen in de Tweede Kamer,`,
 	)
 }

@@ -3,11 +3,11 @@
   <section class="section">
     <div class="section-heading">
       <h1>Partijgelijkenis</h1>
-      <span class="muted">{{ len .Rows }} paren</span>
+      <span class="muted">{{ len .Rows }} combinaties</span>
     </div>
-    <p class="lead">Hoe vaak stemden twee partijen hetzelfde over dezelfde moties? Hoe donkerder de cel, hoe gelijker het stemgedrag. De kolommen staan in dezelfde volgorde als de rijen; wijs een logo aan om de partijnaam te zien. Klik een percentage om te zien over welke moties die twee partijen het oneens zijn.</p>
+    <p class="lead">Percentage moties waarop twee partijen hetzelfde stemden. Klik op een percentage om de moties te zien waarover ze verschillend stemden.</p>
 
-    <form class="filters" method="get" action="/party-likeness">
+    <form class="filters" method="get" action="/partijgelijkenis">
       <label>
         Kabinetsperiode
         <select name="period">
@@ -34,7 +34,7 @@
             {{ range .Parties }}
               <th scope="col">
                 {{ if .HasLogo }}
-                  <img class="party-mark" src="/parties/{{ .SourceID }}/logo" width="24" height="24" alt="{{ .ShortName }}" title="{{ .ShortName }}" loading="lazy">
+                  <img class="party-mark" src="/partijen/{{ .SourceID }}/logo" width="24" height="24" alt="{{ .ShortName }}" title="{{ .ShortName }}" loading="lazy">
                 {{ else }}
                   <span class="party-mark party-mark-text" title="{{ .ShortName }}" aria-label="{{ .ShortName }}">{{ .Monogram }}</span>
                 {{ end }}
@@ -49,7 +49,7 @@
               <th scope="row">
                 <span class="party-label">
                   {{ if .HasLogo }}
-                    <img class="party-mark" src="/parties/{{ .SourceID }}/logo" width="24" height="24" alt="" loading="lazy">
+                    <img class="party-mark" src="/partijen/{{ .SourceID }}/logo" width="24" height="24" alt="" loading="lazy">
                   {{ else }}
                     <span class="party-mark party-mark-text" aria-hidden="true">{{ .Monogram }}</span>
                   {{ end }}
@@ -68,7 +68,7 @@
               {{ end }}
             </tr>
           {{ else }}
-            <tr><td>Nog geen gelijkenisdata. Synchroniseer eerst stemmingen.</td></tr>
+            <tr><td>Voor deze selectie zijn er onvoldoende gedeelde stemmingen.</td></tr>
           {{ end }}
         </tbody>
       </table>
@@ -77,7 +77,7 @@
 
   <section class="section">
     <div class="section-heading">
-      <h2>Meest gelijkende paren</h2>
+      <h2>Partijen die het vaakst hetzelfde stemmen</h2>
       <span class="muted">top {{ len .TopRows }} van {{ len .Rows }}</span>
     </div>
     <table>
@@ -96,13 +96,13 @@
           <tr>
             <td>
               <span class="party-label">
-                {{ if index $.Logos .Party1SourceID }}<img class="party-mark" src="/parties/{{ .Party1SourceID }}/logo" width="24" height="24" alt="" loading="lazy">{{ end }}
+                {{ if index $.Logos .Party1SourceID }}<img class="party-mark" src="/partijen/{{ .Party1SourceID }}/logo" width="24" height="24" alt="" loading="lazy">{{ end }}
                 {{ .Party1Name }}
               </span>
             </td>
             <td>
               <span class="party-label">
-                {{ if index $.Logos .Party2SourceID }}<img class="party-mark" src="/parties/{{ .Party2SourceID }}/logo" width="24" height="24" alt="" loading="lazy">{{ end }}
+                {{ if index $.Logos .Party2SourceID }}<img class="party-mark" src="/partijen/{{ .Party2SourceID }}/logo" width="24" height="24" alt="" loading="lazy">{{ end }}
                 {{ .Party2Name }}
               </span>
             </td>
@@ -112,7 +112,7 @@
             <td class="num"><a href="{{ compare $.Matrix .Party1SourceID .Party2SourceID $.Period $.MinCommon }}">Verschillen →</a></td>
           </tr>
         {{ else }}
-          <tr><td colspan="6">Nog geen gelijkenisdata. Synchroniseer eerst stemmingen.</td></tr>
+          <tr><td colspan="6">Voor deze selectie zijn er onvoldoende gedeelde stemmingen.</td></tr>
         {{ end }}
       </tbody>
     </table>

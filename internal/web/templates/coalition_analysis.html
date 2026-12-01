@@ -5,9 +5,9 @@
       <h1>Coalitie-analyse</h1>
       <span class="muted">{{ .Period.Name }}</span>
     </div>
-    <p class="lead">Hoe vaak stemde elke partij mee met het coalitieblok, en wanneer stemde de coalitie zelf verdeeld?</p>
+    <p class="lead">Hoe vaak stemde elke partij mee met de coalitie, en hoe vaak was de coalitie zelf verdeeld?</p>
 
-    <form class="filters" method="get" action="/coalition-analysis">
+    <form class="filters" method="get" action="/coalitie">
       <label>
         Kabinetsperiode
         <select name="period">
@@ -31,7 +31,7 @@
 
     <div class="detail-grid">
       <div><dt>Moties met coalitiestem</dt><dd>{{ .Analysis.Summary.MotionsWithCoalitionVotes }}</dd></div>
-      <div><dt>Duidelijke blokpositie</dt><dd>{{ .Analysis.Summary.ClearBlocPosition }}</dd></div>
+      <div><dt>Eensgezinde coalitie</dt><dd>{{ .Analysis.Summary.ClearBlocPosition }}</dd></div>
       <div><dt>Unaniem voor</dt><dd>{{ .Analysis.Summary.UnanimousFor }}</dd></div>
       <div><dt>Unaniem tegen</dt><dd>{{ .Analysis.Summary.UnanimousAgainst }}</dd></div>
       <div><dt>Verdeeld</dt><dd>{{ .Analysis.Summary.Split }}</dd></div>
@@ -39,15 +39,15 @@
   </section>
 
   <section class="section">
-    <h2>Stemgedrag ten opzichte van het coalitieblok</h2>
+    <h2>Stemgedrag ten opzichte van de coalitie</h2>
     <table>
       <thead>
         <tr>
           <th>Partij</th>
           <th>Rol</th>
           <th class="num">Meegestemd</th>
-          <th class="num">Met blok</th>
-          <th class="num">Tegen blok</th>
+          <th class="num">Met coalitie</th>
+          <th class="num">Tegen coalitie</th>
           <th class="num">Gedeelde moties</th>
         </tr>
       </thead>

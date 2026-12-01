@@ -4,12 +4,12 @@
     <div class="section-heading">
       <h1>Partijfocus</h1>
       {{ if .Focus }}
-        <span class="muted">{{ .Focus.Totals.MotionsVoted }} moties met duidelijke positie</span>
+        <span class="muted">{{ .Focus.Totals.MotionsVoted }} moties</span>
       {{ end }}
     </div>
-    <p class="lead">Eén partij uitgelicht: hoe stemt ze in totaal, per onderwerp, en welke partijen stemmen het meest hetzelfde?</p>
+    <p class="lead">Bekijk het stemgedrag van één partij, uitgesplitst per onderwerp en vergeleken met andere partijen.</p>
 
-    <form class="filters" method="get" action="/party-focus">
+    <form class="filters" method="get" action="/partijfocus">
       <label>
         Partij
         <select name="party">
@@ -71,7 +71,7 @@
           <tbody>
             {{ range .Categories }}
               <tr>
-                <td><a class="tag tag-{{ .Kind }}" href="/motions?category={{ .CategoryKey }}">{{ .Name }}</a></td>
+                <td><a class="tag tag-{{ .Kind }}" href="/moties?category={{ .CategoryKey }}">{{ .Name }}</a></td>
                 <td class="num">{{ .MotionsVoted }}</td>
                 <td>
                   <div class="votebar">
@@ -83,14 +83,14 @@
                 <td class="num">{{ .VotedAgainst }}</td>
               </tr>
             {{ else }}
-              <tr><td colspan="5">Nog geen gecategoriseerde moties voor deze selectie.</td></tr>
+              <tr><td colspan="5">Geen moties met onderwerp gevonden voor deze selectie.</td></tr>
             {{ end }}
           </tbody>
         </table>
       </section>
 
       <section class="section">
-        <h2>Meest gelijkende partijen</h2>
+        <h2>Partijen die het vaakst hetzelfde stemmen</h2>
         <table>
           <thead>
             <tr>

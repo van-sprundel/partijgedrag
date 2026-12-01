@@ -1,27 +1,27 @@
-{{ define "title" }}{{ .Party1.ShortName }} tegenover {{ .Party2.ShortName }} - Partijgedrag{{ end }}
+{{ define "title" }}{{ .Party1.ShortName }} en {{ .Party2.ShortName }} vergeleken - Partijgedrag{{ end }}
 {{ define "content" }}
   <section class="section">
     <a class="back-link" href="{{ .BackURL }}">← Terug naar partijgelijkenis</a>
 
-    <div class="versus">
+    <h1 class="versus">
       <span class="versus-party">
         {{ if .Party1.HasLogo }}
-          <img class="party-mark party-mark-lg" src="/parties/{{ .Party1.SourceID }}/logo" width="44" height="44" alt="" loading="lazy">
+          <img class="party-mark party-mark-lg" src="/partijen/{{ .Party1.SourceID }}/logo" width="44" height="44" alt="" loading="lazy">
         {{ else }}
           <span class="party-mark party-mark-lg party-mark-text" aria-hidden="true">{{ .Party1.Monogram }}</span>
         {{ end }}
-        <h1>{{ .Party1.ShortName }}</h1>
+        <span>{{ .Party1.ShortName }}</span>
       </span>
-      <span class="versus-vs">tegenover</span>
+      <span class="versus-vs">en</span>
       <span class="versus-party">
         {{ if .Party2.HasLogo }}
-          <img class="party-mark party-mark-lg" src="/parties/{{ .Party2.SourceID }}/logo" width="44" height="44" alt="" loading="lazy">
+          <img class="party-mark party-mark-lg" src="/partijen/{{ .Party2.SourceID }}/logo" width="44" height="44" alt="" loading="lazy">
         {{ else }}
           <span class="party-mark party-mark-lg party-mark-text" aria-hidden="true">{{ .Party2.Monogram }}</span>
         {{ end }}
-        <h1>{{ .Party2.ShortName }}</h1>
+        <span>{{ .Party2.ShortName }}</span>
       </span>
-    </div>
+    </h1>
 
     <p class="eyebrow">{{ .Period.Name }} · {{ .Comparison.CommonMotions }} gedeelde moties</p>
 
@@ -35,15 +35,14 @@
         <span class="oneens-count">{{ .Comparison.DifferentVotes }} keer verschillend</span>
       </div>
       <p class="lead">
-        {{ .Party1.ShortName }} en {{ .Party2.ShortName }} stemden
-        <strong>{{ printf "%.0f%%" .Comparison.Similarity }}</strong> van de tijd hetzelfde.
-        Hieronder staan de moties waar ze uit elkaar liepen.
+        {{ .Party1.ShortName }} en {{ .Party2.ShortName }} stemden bij
+        <strong>{{ printf "%.0f%%" .Comparison.Similarity }}</strong> van de moties hetzelfde.
       </p>
     {{ else }}
-      <p class="lead">Deze twee partijen stemden in {{ .Period.Name }} niet over dezelfde moties met een duidelijke positie. Kies een andere kabinetsperiode.</p>
+      <p class="lead">Deze twee partijen stemden in {{ .Period.Name }} niet over dezelfde moties voor of tegen. Kies een andere kabinetsperiode.</p>
     {{ end }}
 
-    <form class="filters" method="get" action="/party-likeness/compare">
+    <form class="filters" method="get" action="/partijgelijkenis/vergelijk">
       <input type="hidden" name="party1" value="{{ .Party1.SourceID }}">
       <input type="hidden" name="party2" value="{{ .Party2.SourceID }}">
       <input type="hidden" name="relation" value="{{ .Relation }}">
@@ -63,7 +62,7 @@
   {{ if .Categories }}
     <section class="section">
       <h2>Per onderwerp</h2>
-      <p class="lead">Waar zit het verschil? Kies een onderwerp om de motielijst hieronder te filteren.</p>
+      <p class="lead">Kies een onderwerp om de moties hieronder te filteren.</p>
       <table>
         <thead>
           <tr>
@@ -117,8 +116,8 @@
       {{ range .Motions }}
         <article class="motion-row">
           <div>
-            <p class="eyebrow">{{ fallback .Number .MotionKey }} · {{ date .ProposedAt }}</p>
-            <a class="motion-title" href="/motions/{{ .MotionKey }}">{{ fallback .Subject .Title .MotionKey }}</a>
+            <p class="eyebrow"><span class="mono">{{ fallback .Number .MotionKey }}</span> · {{ date .ProposedAt }}</p>
+            <a class="motion-title" href="/moties/{{ .MotionKey }}">{{ fallback .Subject .Title .MotionKey }}</a>
             <div class="tags">
               {{ range .Categories }}
                 <span class="tag tag-{{ .Kind }}">{{ .Name }}</span>

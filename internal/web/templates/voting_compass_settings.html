@@ -1,23 +1,24 @@
 {{ define "title" }}Stemwijzer instellingen - Partijgedrag{{ end }}
 {{ define "content" }}
-  <section class="section">
-    <div class="section-heading">
+  <div class="compass-shell">
+    <section class="setup-start">
       <h1>Stemwijzer{{ with .Council }} {{ .Name }}{{ end }}</h1>
-      <a href="{{ .CompassURL }}" id="settings-cancel" hidden>Terug naar de stellingen</a>
-    </div>
-    <p class="lead">
-      {{ with .Council }}Stem zelf op echte moties uit {{ .Chamber }} en zie welke fracties net zo stemden als u.{{ else }}Stem zelf op echte moties uit de Tweede Kamer en zie welke partijen net zo stemden als u.{{ end }}
-      Alle keuzes hieronder zijn optioneel en later aan te passen zonder uw antwoorden te verliezen.
-    </p>
+      <p class="lead">
+        {{ with .Council }}Stem op moties uit {{ .Chamber }} en zie welke fracties hetzelfde stemden als u.{{ else }}Stem op moties uit de Tweede Kamer en zie welke partijen hetzelfde stemden als u.{{ end }}
+      </p>
+    </section>
 
     <form class="filters setup" id="settings-form" method="get" action="{{ .CompassURL }}">
+      <input type="hidden" name="run" id="settings-run">
+      <p class="setup-caption">Optionele filters (standaard stemt u over alle moties)</p>
+
       {{ if .Periods }}
-      <div class="setup-step" role="group" aria-labelledby="settings-step-period">
-        <h2 class="setup-head" id="settings-step-period">
-          <span class="setup-num">1</span>
-          <span class="setup-title">Periode</span>
-        </h2>
-        <div class="setup-body">
+      <details class="setup-group" id="group-period">
+        <summary class="setup-group-head">
+          <span class="setup-group-title">Periode</span>
+          <span class="setup-group-value" id="summary-period">Alle periodes</span>
+        </summary>
+        <div class="setup-group-body">
           <p class="setup-hint">Uit welke kabinetsperiode komen de moties?</p>
           <div class="chips">
             <label class="chip"><input type="radio" name="period" value="" checked><span>Alle periodes</span></label>
@@ -30,18 +31,18 @@
             {{ end }}
           </div>
         </div>
-      </div>
+      </details>
       {{ end }}
 
       {{ if .Categories }}
-      <div class="setup-step" role="group" aria-labelledby="settings-step-topics">
-        <h2 class="setup-head" id="settings-step-topics">
-          <span class="setup-num">{{ .TopicsStep }}</span>
-          <span class="setup-title">Onderwerpen</span>
-        </h2>
-        <div class="setup-body">
+      <details class="setup-group" id="group-topics">
+        <summary class="setup-group-head">
+          <span class="setup-group-title">Onderwerpen</span>
+          <span class="setup-group-value" id="summary-topics">Alle onderwerpen</span>
+        </summary>
+        <div class="setup-group-body">
           <p class="setup-hint">
-            Over welke onderwerpen wilt u stemmen? Kies er geen om over alles te stemmen.
+            Kies één of meer onderwerpen, of laat alles leeg om over alle onderwerpen te stemmen.
             <button type="button" class="link-button" id="settings-topics-clear" hidden>Wis keuze</button>
           </p>
           <p class="eyebrow">Actueel</p>
@@ -57,17 +58,17 @@
             {{ end }}
           </div>
         </div>
-      </div>
+      </details>
       {{ end }}
 
-      <div class="setup-step" role="group" aria-labelledby="settings-step-parties">
-        <h2 class="setup-head" id="settings-step-parties">
-          <span class="setup-num">{{ .PartiesStep }}</span>
-          <span class="setup-title">{{ if .Council }}Fracties{{ else }}Partijen{{ end }}</span>
-        </h2>
-        <div class="setup-body">
+      <details class="setup-group" id="group-parties">
+        <summary class="setup-group-head">
+          <span class="setup-group-title">{{ if .Council }}Fracties vergelijken{{ else }}Partijen vergelijken{{ end }}</span>
+          <span class="setup-group-value" id="summary-parties">{{ if .Council }}Alle fracties{{ else }}Alle partijen{{ end }}</span>
+        </summary>
+        <div class="setup-group-body">
           <p class="setup-hint">
-            <span id="settings-parties-status">Twijfelt u tussen een paar {{ if .Council }}fracties{{ else }}partijen{{ end }}? Kies er minstens twee en u krijgt alleen moties waarover zij verschillend stemden.</span>
+            <span id="settings-parties-status">Twijfelt u tussen een paar {{ if .Council }}fracties{{ else }}partijen{{ end }}? Kies er minstens twee om alleen moties te krijgen waarover zij verschillend stemden.</span>
             <button type="button" class="link-button" id="settings-parties-clear" hidden>Wis keuze</button>
           </p>
           <div class="chips" id="settings-party-chips">
@@ -76,37 +77,51 @@
             {{ end }}
           </div>
         </div>
-      </div>
+      </details>
 
-      <details class="setup-advanced">
-        <summary>Meer instellingen</summary>
-        <div class="setting-grid">
-          <label class="setting">
-            <span class="setting-label">Stellingen per ronde</span>
-            <input type="number" name="limit" id="settings-limit" value="20" min="1" max="50">
-            <span class="setting-hint">Hoeveel moties u achter elkaar krijgt. Daarna kunt u een nieuwe ronde laden.</span>
-          </label>
-          <label class="setting">
-            <span class="setting-label">Minimale overlap</span>
-            <input type="number" name="minOverlap" id="settings-min-overlap" value="5" min="1" max="50">
-            <span class="setting-hint">Een {{ if .Council }}fractie{{ else }}partij{{ end }} komt pas in uw uitslag als zij over zoveel van uw stellingen heeft meegestemd. Zo krijgt een partij die één keer met u meestemde geen 100%.</span>
-          </label>
+      <details class="setup-group setup-advanced" id="group-advanced">
+        <summary class="setup-group-head">
+          <span class="setup-group-title">Meer instellingen</span>
+          <span class="setup-group-value" id="summary-advanced">Standaard</span>
+        </summary>
+        <div class="setup-group-body">
+          <div class="setting-grid">
+            <label class="setting">
+              <span class="setting-label">Stellingen per keer laden</span>
+              <input type="number" name="limit" id="settings-limit" value="20" min="1" max="50">
+              <span class="setting-hint">Hoeveel moties tegelijk worden opgehaald. Nieuwe stellingen laden daarna automatisch bij.</span>
+            </label>
+            <label class="setting">
+              <span class="setting-label">Minimaal aantal gedeelde moties</span>
+              <input type="number" name="minOverlap" id="settings-min-overlap" value="5" min="1" max="50">
+              <span class="setting-hint">Een {{ if .Council }}fractie{{ else }}partij{{ end }} komt pas in uw uitslag als zij over zoveel van uw stellingen heeft meegestemd.</span>
+            </label>
+          </div>
         </div>
       </details>
 
       <div class="setup-submit">
         <button type="submit" class="btn" id="settings-submit">Start stemwijzer</button>
+        <a href="{{ .CompassURL }}" id="settings-cancel" hidden>Terug naar de stellingen</a>
       </div>
     </form>
-  </section>
+  </div>
 
   <script>
     (() => {
       const form = document.querySelector("#settings-form");
       const COMPASS_URL = {{ .CompassURL }};
+      const ALL_PARTIES_LABEL = {{ if .Council }}"Alle fracties"{{ else }}"Alle partijen"{{ end }};
       const limit = document.querySelector("#settings-limit");
       const minOverlap = document.querySelector("#settings-min-overlap");
-      const advanced = document.querySelector(".setup-advanced");
+      const groupPeriod = document.querySelector("#group-period");
+      const groupTopics = document.querySelector("#group-topics");
+      const groupParties = document.querySelector("#group-parties");
+      const groupAdvanced = document.querySelector("#group-advanced");
+      const summaryPeriod = document.querySelector("#summary-period");
+      const summaryTopics = document.querySelector("#summary-topics");
+      const summaryParties = document.querySelector("#summary-parties");
+      const summaryAdvanced = document.querySelector("#summary-advanced");
 
       const escapeHTML = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
         "&": "&amp;",
@@ -121,27 +136,38 @@
       const selectedPeriod = () => form.querySelector('input[name="period"]:checked');
 
       // Pre-fill the form from the incoming query string so editing an existing
-      // profile starts from the current selections.
+      // profile starts from the current selections. A fresh visit gets a new run
+      // ID so clicking "Start stemwijzer" starts clean without overwriting older
+      // runs still reachable via browser history.
       const query = new URLSearchParams(location.search);
+      const newRunID = () => (crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10));
+      document.querySelector("#settings-run").value = query.get("run") || newRunID();
       const splitAll = (name) => query.getAll(name).flatMap((value) => value.split(",")).map((value) => value.trim()).filter(Boolean);
       const periodInput = form.querySelector(`input[name="period"][value="${CSS.escape(query.get("period") || "")}"]`);
       if (periodInput) periodInput.checked = true;
       if (query.get("limit")) limit.value = query.get("limit");
       if (query.get("minOverlap")) minOverlap.value = query.get("minOverlap");
-      // Keep non-default advanced settings visible so they are not forgotten.
-      if (limit.value !== limit.defaultValue || minOverlap.value !== minOverlap.defaultValue) advanced.open = true;
+
+      const initialCategories = new Set(splitAll("categories"));
       const applyChecks = (name, values) => {
         form.querySelectorAll(`input[name="${name}"]`).forEach((input) => {
           input.checked = values.has(input.value);
         });
       };
-      applyChecks("categories", new Set(splitAll("categories")));
+      applyChecks("categories", initialCategories);
 
       // Party selections are tracked separately from the DOM: with a historical
       // period the initial (current-day) list may not contain the profile's
       // parties until the period-specific list is fetched below.
       const selectedParties = new Set(splitAll("parties"));
       applyChecks("parties", selectedParties);
+
+      // Open any filter group that already has a non-default selection.
+      if (groupPeriod && selectedPeriod()?.value) groupPeriod.open = true;
+      if (groupTopics && initialCategories.size > 0) groupTopics.open = true;
+      if (groupParties && selectedParties.size > 0) groupParties.open = true;
+      if (groupAdvanced && (limit.value !== limit.defaultValue || minOverlap.value !== minOverlap.defaultValue)) groupAdvanced.open = true;
+
       form.addEventListener("change", (event) => {
         if (event.target.name === "parties") {
           if (event.target.checked) {
@@ -158,25 +184,53 @@
       const partiesDefault = partiesStatus.textContent;
 
       const render = () => {
-        const topics = checkedInputs("categories");
-        const parties = checkedInputs("parties").map(chipLabel);
-        topicsClear.hidden = topics.length === 0;
+        const period = selectedPeriod();
+        if (summaryPeriod) {
+          const isCustomPeriod = Boolean(period && period.value);
+          summaryPeriod.textContent = period ? chipLabel(period) : "Alle periodes";
+          summaryPeriod.classList.toggle("is-active", isCustomPeriod);
+        }
 
-        // A single party filters nothing, so say so instead of silently
-        // ignoring the choice.
+        const topics = checkedInputs("categories");
+        if (topicsClear) topicsClear.hidden = topics.length === 0;
+        if (summaryTopics) {
+          summaryTopics.textContent = topics.length === 0
+            ? "Alle onderwerpen"
+            : topics.length <= 2
+              ? topics.map(chipLabel).join(", ")
+              : `${topics.length} gekozen`;
+          summaryTopics.classList.toggle("is-active", topics.length > 0);
+        }
+
+        const parties = checkedInputs("parties").map(chipLabel);
         partiesStatus.textContent = parties.length === 1
-          ? `${parties[0]} gekozen. Kies nog minstens één partij om te filteren.`
+          ? `${parties[0]} gekozen. Kies nog minstens één {{ if .Council }}fractie{{ else }}partij{{ end }} om te filteren.`
           : partiesDefault;
         partiesClear.hidden = parties.length === 0;
+        if (summaryParties) {
+          summaryParties.textContent = parties.length === 0
+            ? ALL_PARTIES_LABEL
+            : parties.length <= 3
+              ? parties.join(", ")
+              : `${parties.length} gekozen`;
+          summaryParties.classList.toggle("is-active", parties.length > 0);
+        }
+
+        if (summaryAdvanced) {
+          const isCustomAdvanced = limit.value !== limit.defaultValue || minOverlap.value !== minOverlap.defaultValue;
+          summaryAdvanced.textContent = isCustomAdvanced ? "Aangepast" : "Standaard";
+          summaryAdvanced.classList.toggle("is-active", isCustomAdvanced);
+        }
       };
       form.addEventListener("change", render);
+      form.addEventListener("input", render);
 
       const clearChecks = (name) => {
         form.querySelectorAll(`input[name="${name}"]`).forEach((input) => { input.checked = false; });
         if (name === "parties") selectedParties.clear();
         render();
       };
-      topicsClear.addEventListener("click", () => clearChecks("categories"));
+      if (topicsClear) topicsClear.addEventListener("click", () => clearChecks("categories"));
       partiesClear.addEventListener("click", () => clearChecks("parties"));
       render();
 

@@ -5,7 +5,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ template "title" . }}</title>
-    <meta name="description" content="{{ block "description" . }}Geen woorden, maar daden: hoe stemmen partijen in de Tweede Kamer? Elke motie en elke stem, uit de open data van de Kamer.{{ end }}">
+    <meta name="description" content="{{ block "description" . }}Stemgedrag van politieke partijen in de Tweede Kamer, provincies, waterschappen en gemeenten. Bekijk moties en stemuitslagen of doe de stemwijzer.{{ end }}">
     <meta property="og:site_name" content="Partijgedrag">
     <meta property="og:type" content="website">
     <meta property="og:locale" content="nl_NL">
@@ -17,38 +17,42 @@
   </head>
   <body>
     <header class="topbar">
-      <a class="brand" href="/">
-	<img width="40" height="34" src="{{ static "logo.png" }}" />
-        Partijgedrag
-      </a>
-      <nav>
-        <a href="/motions">Moties</a>
-        <div class="nav-menu">
-          <button type="button" class="nav-menu-trigger" aria-expanded="false" aria-haspopup="true">Stemwijzer</button>
-          <div class="nav-menu-panel">
-            <a href="/voting-compass/settings">Tweede Kamer</a>
-            <a href="/provincie">Provincies</a>
-            <a href="/waterschap">Waterschappen</a>
-            <a href="/gemeente">Gemeenten</a>
-          </div>
-        </div>
-        <a href="/party-likeness">Partijgelijkenis</a>
-        <a href="/party-focus">Partijfocus</a>
-        <a href="/coalition-analysis">Coalitie</a>
-        <a href="/about">Over</a>
-      </nav>
+      <div class="topbar-inner">
+        <a class="brand" href="/">
+          <img width="36" height="31" src="{{ static "logo.png" }}" alt="">
+          Partijgedrag
+        </a>
+        <nav>
+          <a href="/moties">Moties</a>
+          <a href="/stemwijzer/instellingen">Stemwijzer</a>
+          <a href="/partijgelijkenis">Partijgelijkenis</a>
+          <a href="/partijfocus">Partijfocus</a>
+          <a href="/coalitie">Coalitie</a>
+          <details class="nav-menu">
+            <summary>Lokaal</summary>
+            <div class="nav-menu-panel">
+              <a href="/provincie">Provincies</a>
+              <a href="/waterschap">Waterschappen</a>
+              <a href="/gemeente">Gemeenten</a>
+            </div>
+          </details>
+          <a href="/over">Over</a>
+        </nav>
+      </div>
     </header>
     <main class="page">
       {{ template "content" . }}
     </main>
     <footer class="footer">
-      <span>
-        © 2012–2026 Elwin Oost, <a href="https://solveware.nl" target="_blank" rel="noopener noreferrer">Solveware</a>
-        · Partijgedrag wordt gehost door <a href="https://cyso.com" target="_blank" rel="noopener noreferrer">Cyso</a>
-      </span>
-      <span>
-        {{ if dev }}<a href="/data-quality">Datakwaliteit</a> · {{ end }}Open source op <a href="https://github.com/van-sprundel/partijgedrag" target="_blank" rel="noopener noreferrer">GitHub</a>
-      </span>
+      <div class="footer-inner">
+        <span>
+          © 2012–2026 Elwin Oost, <a href="https://solveware.nl" target="_blank" rel="noopener noreferrer">Solveware</a>
+          · Gehost door <a href="https://cyso.com" target="_blank" rel="noopener noreferrer">Cyso</a>
+        </span>
+        <span>
+          {{ if dev }}<a href="/datakwaliteit">Datakwaliteit</a> · {{ end }}Open source op <a href="https://github.com/van-sprundel/partijgedrag" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </span>
+      </div>
     </footer>
     <script>
       document.querySelectorAll(".topbar nav a").forEach((link) => {
@@ -58,19 +62,13 @@
         }
       });
       const menu = document.querySelector(".nav-menu");
-      const trigger = menu.querySelector(".nav-menu-trigger");
-      const setOpen = (open) => {
-        menu.classList.toggle("open", open);
-        trigger.setAttribute("aria-expanded", String(open));
-      };
-      trigger.addEventListener("click", () => setOpen(!menu.classList.contains("open")));
       document.addEventListener("click", (event) => {
-        if (menu.classList.contains("open") && !menu.contains(event.target)) setOpen(false);
+        if (menu.open && !menu.contains(event.target)) menu.open = false;
       });
       document.addEventListener("keydown", (event) => {
-        if (event.key === "Escape" && menu.classList.contains("open")) {
-          setOpen(false);
-          trigger.focus();
+        if (event.key === "Escape" && menu.open) {
+          menu.open = false;
+          menu.querySelector("summary").focus();
         }
       });
     </script>

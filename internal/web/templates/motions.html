@@ -1,16 +1,21 @@
-{{ define "title" }}Moties - Partijgedrag{{ end }}
+{{ define "title" }}Moties{{ with .Council }} {{ .Name }}{{ end }} - Partijgedrag{{ end }}
 {{ define "content" }}
   <section class="section">
+    {{ if .BackURL }}<a class="back-link" href="{{ .BackURL }}">← {{ .BackLabel }}</a>{{ end }}
     <div class="section-heading">
-      <h1>Moties</h1>
-      <span class="muted">{{ .Total }} resultaten</span>
+      <h1>Moties{{ with .Council }} {{ .Name }}{{ end }}</h1>
+      <div class="heading-actions">
+        <span class="muted">{{ .Total }} resultaten</span>
+        {{ with .Council }}<a class="btn btn-secondary btn-sm" href="{{ .URL }}">Start stemwijzer</a>{{ end }}
+      </div>
     </div>
 
-    <form class="filters" method="get" action="/motions">
+    <form class="filters" method="get" action="{{ fallback .BasePath "/moties" }}">
       <label>
         Zoeken
         <input type="search" name="search" value="{{ .Search }}" placeholder="Zoek in titel of onderwerp">
       </label>
+      {{ if .Categories }}
       <label>
         Onderwerp
         <select name="category">
@@ -21,6 +26,7 @@
           {{ end }}
         </select>
       </label>
+      {{ end }}
       <label class="checkbox">
         <input type="checkbox" name="withVotes" value="true" {{ if .WithVotes }}checked{{ end }}>
         Alleen met stemuitslag
@@ -32,8 +38,8 @@
       {{ range .Motions }}
         <article class="motion-row">
           <div>
-            <p class="eyebrow">{{ fallback .Number .SourceID }} · {{ date .ProposedAt }}{{ if .Status }} · {{ .Status }}{{ end }}</p>
-            <a class="motion-title" href="/motions/{{ .MotionKey }}">{{ fallback .Subject .Title .MotionKey }}</a>
+            <p class="eyebrow"><span class="mono">{{ fallback .Number .SourceID }}</span> · {{ date .ProposedAt }}{{ if .Status }} · {{ .Status }}{{ end }}</p>
+            <a class="motion-title" href="/moties/{{ .MotionKey }}">{{ fallback .Subject .Title .MotionKey }}</a>
             <p>{{ .Title }}</p>
           </div>
           <div class="motion-meta">

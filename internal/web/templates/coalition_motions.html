@@ -9,7 +9,7 @@
     <p class="lead">
       {{ fallback .PartyName "De gekozen partij" }} stemde bij deze moties
       {{ if eq .Relation "against" }}tegen{{ else if eq .Relation "with" }}met{{ else }}met of tegen{{ end }}
-      het coalitieblok.
+      de coalitie.
     </p>
   </section>
 
@@ -20,14 +20,14 @@
           <th>Motie</th>
           <th>Datum</th>
           <th>Partij</th>
-          <th>Coalitieblok</th>
-          <th class="num">Blok voor/tegen</th>
+          <th>Coalitie</th>
+          <th class="num">Coalitie voor/tegen</th>
         </tr>
       </thead>
       <tbody>
         {{ range .Motions }}
           <tr>
-            <td><a href="/motions/{{ .MotionKey }}">{{ fallback .Subject .Title .Number .MotionKey }}</a></td>
+            <td><a href="/moties/{{ .MotionKey }}">{{ fallback .Subject .Title .Number .MotionKey }}</a></td>
             <td class="mono">{{ date .ProposedAt }}</td>
             <td><span class="position position-{{ .PartyPosition }}">{{ positie .PartyPosition }}</span></td>
             <td><span class="position position-{{ .CoalitionPosition }}">{{ positie .CoalitionPosition }}</span></td>

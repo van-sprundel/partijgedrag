@@ -3,14 +3,14 @@
 {{ define "description" }}{{ with fallback .Motion.Status }}{{ . }} · {{ end }}{{ if .Motion.VoteCount }}{{ .Motion.VotesFor }} voor, {{ .Motion.VotesAgainst }} tegen{{ else }}nog geen stemuitslag{{ end }}{{ end }}
 {{ define "content" }}
   <section class="section">
-    <a class="back-link" href="/motions">← Alle moties</a>
-    <p class="eyebrow">{{ fallback .Motion.Number .Motion.SourceID }} · {{ date .Motion.ProposedAt }}{{ if .Motion.ParliamentaryYear }} · {{ .Motion.ParliamentaryYear }}{{ end }}</p>
+    <a class="back-link" href="/moties">← Alle moties</a>
+    <p class="eyebrow"><span class="mono">{{ fallback .Motion.Number .Motion.SourceID }}</span> · {{ date .Motion.ProposedAt }}{{ if .Motion.ParliamentaryYear }} · {{ .Motion.ParliamentaryYear }}{{ end }}</p>
     <h1 class="reading-title">{{ fallback .Motion.Subject .Motion.Title }}</h1>
     {{ if .Motion.Title }}<p class="lead">Onderdeel van: {{ .Motion.Title }}</p>{{ end }}
     {{ if .Categories }}
       <div class="tags">
         {{ range .Categories }}
-          <a class="tag tag-{{ .Kind }}" href="/motions?category={{ .CategoryKey }}">{{ .Name }}</a>
+          <a class="tag tag-{{ .Kind }}" href="/moties?category={{ .CategoryKey }}">{{ .Name }}</a>
         {{ end }}
       </div>
     {{ end }}
@@ -33,13 +33,13 @@
         <div><dt>Status</dt><dd>{{ fallback .Motion.Status "-" }}</dd></div>
         <div><dt>Besluiten</dt><dd>{{ .Motion.DecisionCount }}</dd></div>
         <div><dt>Stemmen</dt><dd>{{ .Motion.VoteCount }}</dd></div>
-        <div><dt>Laatst gesynchroniseerd</dt><dd>{{ time .Motion.VotesSyncedAt }}</dd></div>
+        <div><dt>Laatst bijgewerkt</dt><dd>{{ time .Motion.VotesSyncedAt }}</dd></div>
       </div>
     {{ else }}
       <div class="detail-grid">
         <div><dt>Status</dt><dd>{{ fallback .Motion.Status "-" }}</dd></div>
         <div><dt>Besluiten</dt><dd>{{ .Motion.DecisionCount }}</dd></div>
-        <div><dt>Stemmen</dt><dd>nog niet gesynchroniseerd</dd></div>
+        <div><dt>Stemmen</dt><dd>nog geen stemuitslag</dd></div>
       </div>
     {{ end }}
   </section>
@@ -66,7 +66,7 @@
             <td class="num">{{ .TotalVotes }}</td>
           </tr>
         {{ else }}
-          <tr><td colspan="5">Nog geen stemmen gesynchroniseerd voor deze motie.</td></tr>
+          <tr><td colspan="5">Nog geen stemuitslag bekend voor deze motie.</td></tr>
         {{ end }}
       </tbody>
     </table>
@@ -92,7 +92,7 @@
             <td>{{ .DecisionText }}</td>
           </tr>
         {{ else }}
-          <tr><td colspan="4">Nog geen besluiten gesynchroniseerd.</td></tr>
+          <tr><td colspan="4">Nog geen besluiten bekend.</td></tr>
         {{ end }}
       </tbody>
     </table>

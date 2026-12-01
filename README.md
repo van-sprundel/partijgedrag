@@ -1,6 +1,6 @@
 # Partijgedrag
 
-<img width="2880" height="1800" alt="01-home" src="https://github.com/user-attachments/assets/53d1c0c8-c210-4414-a367-f862dbf90f8e" />
+<img width="2880" height="1800" alt="Home" src="docs/screenshots/01-home.png" />
 
 Partijgedrag is a web application that provides insight into the voting behavior of political parties in the Dutch parliament. It was originally created by Elwin Oost, later rebuilt in TypeScript, and has now become a final implementation that runs as a single Go binary.
 
@@ -14,43 +14,51 @@ Partijgedrag is a web application that provides insight into the voting behavior
 ## Screenshots
 
 <details>
-<summary>Home, moties, stemwijzer, en de analysepagina's</summary>
+<summary>Home, moties, stemwijzer, analysepagina's en lokaal</summary>
 
 Recente stemmingen, met de totalen over de hele dataset.
 
-<img alt="Home" src="https://github.com/user-attachments/assets/4dac2ba5-8573-4b4c-a14b-680ff48ff184" />
+<img alt="Home" src="docs/screenshots/01-home.png" />
 
 Alle moties, filterbaar op onderwerp en kabinetsperiode.
 
-<img alt="Moties" src="https://github.com/user-attachments/assets/9f32ffe2-3562-4244-b402-93c249fb3f0e" />
+<img alt="Moties" src="docs/screenshots/02-moties.png" />
 
 De stemuitslag van een motie per partij, met zetels en de besluiten eromheen.
 
-<img alt="Motie" src="https://github.com/user-attachments/assets/2eb481e8-ad26-43a6-afe8-273b14e77f3b" />
+<img alt="Motie" src="docs/screenshots/03-motie.png" />
 
-De stemwijzer begint bij een profiel: periode, onderwerpen, en partijen.
+De stemwijzer kan beginnen met filters op periode, onderwerpen en partijen.
 
-<img alt="Stemwijzer instellingen" src="https://github.com/user-attachments/assets/ef959319-228b-455d-87d4-e2dee30cc1f9" />
+<img alt="Stemwijzer instellingen" src="docs/screenshots/04-stemwijzer-instellingen.png" />
 
 Daarna zijn de stellingen echte moties, met de letterlijke verzoekt-tekst.
 
-<img alt="Stemwijzer stellingen" src="https://github.com/user-attachments/assets/c8cc20d1-ee6f-4721-b855-460bc4620711" />
+<img alt="Stemwijzer stellingen" src="docs/screenshots/05-stemwijzer-stellingen.png" />
 
 De uitslag krijgt een vast adres en is deelbaar.
 
-<img alt="Stemwijzer resultaat" src="https://github.com/user-attachments/assets/eb6643c6-68cd-42a4-ae80-dedda2044e46" />
+<img alt="Stemwijzer resultaat" src="docs/screenshots/06-stemwijzer-resultaat.png" />
 
 Hoe vaak partijen hetzelfde stemmen.
 
-<img alt="Partijgelijkenis" src="https://github.com/user-attachments/assets/1d98b9b1-77a0-48af-9b09-e9dcb4f58830" />
+<img alt="Partijgelijkenis" src="docs/screenshots/07-partijgelijkenis.png" />
 
 Eén partij uitgelicht, per onderwerp.
 
-<img alt="Partijfocus" src="https://github.com/user-attachments/assets/ea552501-d64c-4cba-a270-5f9c641560a1" />
+<img alt="Partijfocus" src="docs/screenshots/08-partijfocus.png" />
 
 Stemgedrag van de coalitie tegenover de oppositie.
 
-<img alt="Coalitie" src="https://github.com/user-attachments/assets/4bc6b612-8fe5-41a0-be96-71a3ad2e9554" />
+<img alt="Coalitie" src="docs/screenshots/09-coalitie.png" />
+
+Provincies, waterschappen en gemeenten, met moties uit Open Besluitvorming.
+
+<img alt="Provincies" src="docs/screenshots/10-provincies.png" />
+
+Elke provincie, elk waterschap en elke gemeente heeft een eigen stemwijzer.
+
+<img alt="Stemwijzer Limburg" src="docs/screenshots/11-stemwijzer-limburg.png" />
 
 </details>
 

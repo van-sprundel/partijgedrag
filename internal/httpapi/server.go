@@ -664,7 +664,7 @@ func (server Server) createCompassSession(response http.ResponseWriter, request 
 
 	writeJSON(response, http.StatusCreated, map[string]any{
 		"sessionKey": sessionKey,
-		"url":        "/compass/results/" + sessionKey,
+		"url":        "/stemwijzer/resultaat/" + sessionKey,
 	})
 }
 

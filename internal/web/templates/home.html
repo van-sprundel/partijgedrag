@@ -1,16 +1,18 @@
 {{ define "title" }}Partijgedrag - Stemgedrag in de Tweede Kamer{{ end }}
 {{ define "content" }}
-  <section class="hero">
-    <p class="eyebrow">Tweede Kamer · Stemgedrag</p>
-    <h1>Geen woorden, maar daden.</h1>
+  <section class="intro-panel">
+    <h1>Stemgedrag in de Tweede Kamer</h1>
     <p class="lead">
-      Partijen beloven veel. Hier ziet u wat ze <em>doen</em>: elke motie, elke stem,
-      rechtstreeks uit de open data van de Tweede Kamer. Vergelijk uw idealen met
-      hun stemgedrag.
+      Bekijk per motie hoe partijen in de Tweede Kamer hebben gestemd, op basis van
+      de open data van de Kamer. Of doe de stemwijzer en vergelijk uw eigen keuzes
+      met hun stemgedrag.
     </p>
-    <div class="actions">
-      <a class="btn" href="/voting-compass/settings">Start de stemwijzer</a>
-      <a class="btn btn-secondary" href="/motions?withVotes=true">Bekijk moties</a>
+    <div class="intro-controls">
+      <form class="quick-search" method="get" action="/moties">
+        <input type="search" name="search" placeholder="Zoek op onderwerp, motie of kamerstuk…" aria-label="Zoek in moties">
+        <button type="submit" class="btn btn-secondary">Zoek moties</button>
+      </form>
+      <a class="btn" href="/stemwijzer/instellingen">Start de stemwijzer</a>
     </div>
     <p class="statline">
       <span><strong>{{ .Summary.Motions }}</strong> moties</span>
@@ -23,7 +25,7 @@
   <section class="section" id="compass-history" hidden>
     <div class="section-heading">
       <h2>Uw stemwijzerresultaten</h2>
-      <button type="button" class="link-button" id="compass-history-clear">Vergeten</button>
+      <button type="button" class="link-button" id="compass-history-clear">Wissen</button>
     </div>
     <p class="muted compass-history-note">Alleen bewaard in deze browser, niet op onze server.</p>
     <div class="motion-list" id="compass-history-list"></div>
@@ -32,14 +34,14 @@
   <section class="section">
     <div class="section-heading">
       <h2>Recente stemmingen</h2>
-      <a href="/motions?withVotes=true">Alle moties met stemuitslag</a>
+      <a href="/moties?withVotes=true">Alle moties met stemuitslag</a>
     </div>
     <div class="motion-list">
       {{ range .Recent }}
         <article class="motion-row">
           <div>
-            <p class="eyebrow">{{ fallback .Number .MotionKey }} · {{ date .ProposedAt }}</p>
-            <a class="motion-title" href="/motions/{{ .MotionKey }}">{{ fallback .Subject .Title .MotionKey }}</a>
+            <p class="eyebrow"><span class="mono">{{ fallback .Number .MotionKey }}</span> · {{ date .ProposedAt }}</p>
+            <a class="motion-title" href="/moties/{{ .MotionKey }}">{{ fallback .Subject .Title .MotionKey }}</a>
             <p>{{ .Title }}</p>
           </div>
           <div class="motion-meta">
@@ -54,7 +56,7 @@
           </div>
         </article>
       {{ else }}
-        <p class="muted">Nog geen stemmingen geladen. Start een synchronisatie om data op te halen.</p>
+        <p class="muted">Er zijn nog geen recente stemmingen beschikbaar.</p>
       {{ end }}
     </div>
   </section>
@@ -76,7 +78,7 @@
       const percent = (value) => `${Math.round(Number(value) || 0)}%`;
 
       list.innerHTML = entries.map((entry) => {
-        const url = `/compass/results/${encodeURIComponent(entry.key)}`;
+        const url = `/stemwijzer/resultaat/${encodeURIComponent(entry.key)}`;
         const [best, ...rest] = Array.isArray(entry.top) ? entry.top : [];
         const meta = [formatDate(entry.at), entry.answers ? `${entry.answers} antwoorden` : ""].filter(Boolean).join(" · ");
         return `<article class="motion-row">
