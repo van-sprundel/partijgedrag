@@ -139,25 +139,26 @@ a:hover {
 }
 
 .nav-menu {
-  display: none;
   position: relative;
 }
 
-.nav-menu summary {
-  list-style: none;
+.nav-menu-trigger {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  font: inherit;
   cursor: pointer;
   color: var(--ink);
   font-weight: 500;
   font-size: 14px;
   padding: 4px 0;
-  border-bottom: 2px solid transparent;
 }
 
-.nav-menu summary::-webkit-details-marker {
-  display: none;
+.nav-menu-trigger:hover {
+  border-bottom-color: var(--line);
 }
 
-.nav-menu summary::after {
+.nav-menu-trigger::after {
   content: "";
   display: inline-block;
   margin-left: 6px;
@@ -167,21 +168,21 @@ a:hover {
   border-bottom-width: 0;
 }
 
-.nav-menu[open] summary::after {
+.nav-menu.open .nav-menu-trigger::after {
   border-top-width: 0;
   border-bottom: 4px solid currentColor;
 }
 
-.nav-menu.current summary {
+.nav-menu.current .nav-menu-trigger {
   border-bottom-color: var(--kamer);
 }
 
-.nav-menu > div {
+.nav-menu-panel {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
   z-index: 10;
-  display: flex;
+  display: none;
   flex-direction: column;
   min-width: 180px;
   padding: 6px 0;
@@ -190,17 +191,41 @@ a:hover {
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.08);
 }
 
-.topbar .nav-menu > div a {
+.nav-menu-panel::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: 0;
+  right: 0;
+  height: 8px;
+}
+
+.nav-menu.open .nav-menu-panel {
+  display: flex;
+}
+
+@media (hover: hover) {
+  .nav-menu:hover .nav-menu-panel {
+    display: flex;
+  }
+
+  .nav-menu:hover .nav-menu-trigger::after {
+    border-top-width: 0;
+    border-bottom: 4px solid currentColor;
+  }
+}
+
+.topbar .nav-menu-panel a {
   padding: 10px 16px;
   border-bottom: 0;
   border-left: 2px solid transparent;
 }
 
-.topbar .nav-menu > div a:hover {
+.topbar .nav-menu-panel a:hover {
   background: var(--paper);
 }
 
-.topbar .nav-menu > div a[aria-current="page"] {
+.topbar .nav-menu-panel a[aria-current="page"] {
   border-left-color: var(--kamer);
 }
 
@@ -1558,14 +1583,6 @@ code {
     flex-direction: column;
     align-items: flex-start;
     padding: 14px 20px;
-  }
-
-  .topbar nav .nav-wide {
-    display: none;
-  }
-
-  .nav-menu {
-    display: block;
   }
 
   .page {

@@ -23,21 +23,18 @@
       </a>
       <nav>
         <a href="/motions">Moties</a>
-        <a href="/voting-compass/settings">Stemwijzer</a>
-        <a href="/party-likeness">Partijgelijkenis</a>
-        <a href="/party-focus">Partijfocus</a>
-        <a href="/coalition-analysis">Coalitie</a>
-        <a class="nav-wide" href="/provincie">Provincies</a>
-        <a class="nav-wide" href="/waterschap">Waterschappen</a>
-        <a class="nav-wide" href="/gemeente">Gemeenten</a>
-        <details class="nav-menu">
-          <summary>Lokaal</summary>
-          <div>
+        <div class="nav-menu">
+          <button type="button" class="nav-menu-trigger" aria-expanded="false" aria-haspopup="true">Stemwijzer</button>
+          <div class="nav-menu-panel">
+            <a href="/voting-compass/settings">Tweede Kamer</a>
             <a href="/provincie">Provincies</a>
             <a href="/waterschap">Waterschappen</a>
             <a href="/gemeente">Gemeenten</a>
           </div>
-        </details>
+        </div>
+        <a href="/party-likeness">Partijgelijkenis</a>
+        <a href="/party-focus">Partijfocus</a>
+        <a href="/coalition-analysis">Coalitie</a>
         <a href="/about">Over</a>
       </nav>
     </header>
@@ -61,13 +58,19 @@
         }
       });
       const menu = document.querySelector(".nav-menu");
+      const trigger = menu.querySelector(".nav-menu-trigger");
+      const setOpen = (open) => {
+        menu.classList.toggle("open", open);
+        trigger.setAttribute("aria-expanded", String(open));
+      };
+      trigger.addEventListener("click", () => setOpen(!menu.classList.contains("open")));
       document.addEventListener("click", (event) => {
-        if (menu.open && !menu.contains(event.target)) menu.open = false;
+        if (menu.classList.contains("open") && !menu.contains(event.target)) setOpen(false);
       });
       document.addEventListener("keydown", (event) => {
-        if (event.key === "Escape" && menu.open) {
-          menu.open = false;
-          menu.querySelector("summary").focus();
+        if (event.key === "Escape" && menu.classList.contains("open")) {
+          setOpen(false);
+          trigger.focus();
         }
       });
     </script>
