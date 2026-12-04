@@ -1364,6 +1364,14 @@ th.num {
   color: var(--kamer);
 }
 
+.motion-reasons {
+  margin: 16px 0;
+}
+
+.motion-reasons > .compass-fulltext {
+  margin-top: 12px;
+}
+
 .compass-context-body {
   margin-top: 12px;
 }

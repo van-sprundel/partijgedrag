@@ -44,6 +44,30 @@
     {{ end }}
   </section>
 
+  {{ if or .Motion.BulletPoints .Motion.DocumentURL }}
+    <section class="section">
+      <h2>Tekst van de motie</h2>
+      {{ if .Motion.BulletPoints }}
+        {{ with dictum .Motion.BulletPoints }}
+          <ul class="compass-bullets">
+            {{ range .Asks }}<li>{{ . }}</li>{{ end }}
+          </ul>
+          {{ if .Reasons }}
+            <details class="compass-context motion-reasons">
+              <summary>Overwegingen</summary>
+              <ul class="compass-fulltext">
+                {{ range .Reasons }}<li>{{ . }}</li>{{ end }}
+              </ul>
+            </details>
+          {{ end }}
+        {{ end }}
+      {{ else }}
+        <p class="muted">Geen aparte tekstpunten beschikbaar voor deze motie.</p>
+      {{ end }}
+      {{ with official .Motion.DocumentURL }}<p><a href="{{ . }}" target="_blank" rel="noopener">Officiële tekst <span aria-hidden="true">↗</span><span class="visually-hidden"> (opent in nieuw tabblad)</span></a></p>{{ end }}
+    </section>
+  {{ end }}
+
   <section class="section">
     <h2>Hoe stemden de partijen?</h2>
     <table>

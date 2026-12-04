@@ -234,3 +234,71 @@ func TestSharePreviewMeta(t *testing.T) {
 		`<meta property="og:description" content="Stemgedrag van politieke partijen in de Tweede Kamer,`,
 	)
 }
+
+func TestOfficialTextURL(t *testing.T) {
+	xml := "https://zoek.officielebekendmakingen.nl/kst-36045-299.xml"
+	pdf := "https://repository.officiele-overheidspublicaties.nl/x.pdf"
+	cases := []struct {
+		value *string
+		want  string
+	}{
+		{&xml, "https://zoek.officielebekendmakingen.nl/kst-36045-299.html"},
+		{&pdf, pdf},
+		{nil, ""},
+	}
+	for _, testCase := range cases {
+		if got := officialTextURL(testCase.value); got != testCase.want {
+			t.Errorf("officialTextURL(%v) = %q, want %q", testCase.value, got, testCase.want)
+		}
+	}
+}
+
+func TestMotionPageShowsText(t *testing.T) {
+	server, err := New(nil, false)
+	if err != nil {
+		t.Fatalf("New() error: %v", err)
+	}
+	render := func(data motionPage) string {
+		var buffer strings.Builder
+		if err := server.templates["motion"].ExecuteTemplate(&buffer, "base", data); err != nil {
+			t.Fatalf("render motion: %v", err)
+		}
+		return buffer.String()
+	}
+
+	documentURL := "https://zoek.officielebekendmakingen.nl/kst-36045-299.xml"
+	html := render(motionPage{Motion: motion{
+		BulletPoints: []string{"Constaterende dat de wachttijden oplopen", "Verzoekt de regering om actie te ondernemen"},
+		DocumentURL:  &documentURL,
+	}})
+	for _, want := range []string{
+		"<h2>Tekst van de motie</h2>",
+		"<summary>Overwegingen</summary>",
+		"<li>Constaterende dat de wachttijden oplopen</li>",
+		"<li>Verzoekt de regering om actie te ondernemen</li>",
+		`href="https://zoek.officielebekendmakingen.nl/kst-36045-299.html"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+
+	if html := render(motionPage{Motion: motion{}}); strings.Contains(html, "Tekst van de motie") {
+		t.Error("motion without text or document url still renders the text section")
+	}
+}
+
+func TestSplitDictum(t *testing.T) {
+	bullets := []string{"Constaterende dat A", "Overwegende dat B", "Verzoekt de regering C", "Spreekt uit dat D"}
+	got := splitDictum(bullets)
+	if strings.Join(got.Asks, "|") != "Verzoekt de regering C|Spreekt uit dat D" {
+		t.Errorf("asks = %q", got.Asks)
+	}
+	if strings.Join(got.Reasons, "|") != "Constaterende dat A|Overwegende dat B" {
+		t.Errorf("reasons = %q", got.Reasons)
+	}
+	plain := splitDictum([]string{"Constaterende dat A"})
+	if len(plain.Asks) != 1 || plain.Reasons != nil {
+		t.Errorf("without a request every bullet stays visible, got %+v", plain)
+	}
+}

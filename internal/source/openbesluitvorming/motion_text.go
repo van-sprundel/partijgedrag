@@ -115,6 +115,7 @@ func ExtractBulletPoints(markdown string) []string {
 			item = strings.TrimSpace(strings.TrimRight(strings.TrimSpace(item), ","))
 			item = trailingConjunction.ReplaceAllString(item, ";")
 			item = markdownLink.ReplaceAllString(item, "$1")
+			item = cutClosingTail(item)
 			if item == "" {
 				continue
 			}
@@ -126,6 +127,31 @@ func ExtractBulletPoints(markdown string) []string {
 		}
 	}
 	return bullets
+}
+
+var (
+	closingTail  = regexp.MustCompile(`(?i)orde\s+van\s+de\s+dag`)
+	agendaPhrase = regexp.MustCompile(`(?i)\baan\s+de\s*$`)
+)
+
+// cutClosingTail drops a closing formula that OCR glued onto the last
+// request ("op te bouwen. ot de orde van de dag, emeenteraad"), back to the
+// sentence end before it. The phrase stays where it belongs to the sentence
+// ("aan de orde van de dag zijn"), and so does the text when no sentence end
+// is close enough to tell where the request stops.
+func cutClosingTail(item string) string {
+	for _, match := range closingTail.FindAllStringIndex(item, -1) {
+		before := item[:match[0]]
+		if agendaPhrase.MatchString(before) {
+			continue
+		}
+		end := strings.LastIndexAny(before, ".;")
+		if end < 0 || match[0]-end > 40 {
+			return item
+		}
+		return strings.TrimSpace(item[:end+1])
+	}
+	return item
 }
 
 func appendText(current *section, itemOpen *bool, line string) {

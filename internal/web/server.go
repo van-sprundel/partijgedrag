@@ -210,6 +210,8 @@ func parseTemplate(source fs.FS, name string, dev bool) (*template.Template, err
 		"dev":      func() bool { return dev },
 		"fallback": fallback,
 		"likeness": likenessValue,
+		"official": officialTextURL,
+		"dictum":   splitDictum,
 		"percent":  percentValue,
 		"positie":  positieLabel,
 		"share":    shareValue,
@@ -1070,6 +1072,8 @@ func loadMotion(ctx context.Context, pool *pgxpool.Pool, motionKey string) (moti
 		       source_updated_at,
 		       source_deleted,
 		       votes_synced_at,
+		       bullet_points,
+		       document_url,
 		       (SELECT count(*)::int FROM decisions d WHERE d.motion_key = motions.motion_key AND d.source_deleted = false) AS decision_count,
 		       (SELECT count(*)::int FROM votes v WHERE v.motion_key = motions.motion_key AND v.source_deleted = false) AS vote_count,
 		       (SELECT COALESCE(SUM(CASE WHEN v.person_source_id IS NULL THEN COALESCE(v.party_size, 1) ELSE 1 END), 0)::int FROM votes v WHERE v.motion_key = motions.motion_key AND v.source_deleted = false AND v.mistake = false AND v.vote_type = 'Voor') AS votes_for,
@@ -1090,6 +1094,8 @@ func loadMotion(ctx context.Context, pool *pgxpool.Pool, motionKey string) (moti
 		&motion.SourceUpdatedAt,
 		&motion.SourceDeleted,
 		&motion.VotesSyncedAt,
+		&motion.BulletPoints,
+		&motion.DocumentURL,
 		&motion.DecisionCount,
 		&motion.VoteCount,
 		&motion.VotesFor,
@@ -1548,6 +1554,8 @@ type motion struct {
 	SourceUpdatedAt   *time.Time
 	SourceDeleted     bool
 	VotesSyncedAt     *time.Time
+	BulletPoints      []string
+	DocumentURL       *string
 	DecisionCount     int
 	VoteCount         int
 	VotesFor          int
@@ -1954,6 +1962,40 @@ func positieLabel(position string) string {
 		return "Neutraal"
 	}
 	return position
+}
+
+var dictumBullet = regexp.MustCompile(`(?i)^\s*(verzoekt|vraagt|draagt|roept|geeft|spreekt|verzoeken|vragen|dragen|roepen|geven|spreken)\b`)
+
+type motionDictum struct {
+	Asks    []string
+	Reasons []string
+}
+
+func splitDictum(bullets []string) motionDictum {
+	var text motionDictum
+	for _, bullet := range bullets {
+		if dictumBullet.MatchString(bullet) {
+			text.Asks = append(text.Asks, bullet)
+		} else {
+			text.Reasons = append(text.Reasons, bullet)
+		}
+	}
+	if len(text.Asks) == 0 {
+		return motionDictum{Asks: bullets}
+	}
+	return text
+}
+
+// document_url is the kamerstuk xml that ingest downloads, the same address
+// serves a readable page as .html; other urls (pdf) pass through
+func officialTextURL(value *string) string {
+	if value == nil {
+		return ""
+	}
+	if strings.HasSuffix(*value, ".xml") {
+		return strings.TrimSuffix(*value, ".xml") + ".html"
+	}
+	return *value
 }
 
 // shareValue returns part's share of a whole as a CSS percentage, for

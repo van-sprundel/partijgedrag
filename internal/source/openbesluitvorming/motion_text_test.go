@@ -203,3 +203,18 @@ En gaan over tot de orde van de dag.`
 		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+func TestCutClosingTail(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"Verzoekt het college de impact op te bouwen. ot de orde van de dag, emeenteraad van Nijmegen:", "Verzoekt het college de impact op te bouwen."},
+		{"Roept het college op uit de gezondheidsagenda 2021-2024. En gaatot de orde van de dag, over ! a5. ±ijst", "Roept het college op uit de gezondheidsagenda 2021-2024."},
+		{"Verzoekt het college de belangenafweging; ver tot de_orde van de dag, Gilissen Cees", "Verzoekt het college de belangenafweging;"},
+		{"Constaterende dat de stikstof- en klimaatcrisis nog steeds aan de orde van de dag zijn;", "Constaterende dat de stikstof- en klimaatcrisis nog steeds aan de orde van de dag zijn;"},
+		{"Verzoekt het college te rapporteren.", "Verzoekt het college te rapporteren."},
+	}
+	for _, testCase := range cases {
+		if got := cutClosingTail(testCase.in); got != testCase.want {
+			t.Errorf("cutClosingTail(%q) = %q, want %q", testCase.in, got, testCase.want)
+		}
+	}
+}
