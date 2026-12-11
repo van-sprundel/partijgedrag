@@ -235,7 +235,7 @@ func LoadComparisonMotions(ctx context.Context, pool *pgxpool.Pool, options Comp
 		        AND mc.category_key = $7
 		    )
 		  )
-		ORDER BY m.proposed_at DESC NULLS LAST, m.motion_key
+		ORDER BY p.proposed_at DESC NULLS LAST, p.motion_key
 		LIMIT $8 OFFSET $9
 	`, jurisdiction, options.Party1SourceID, options.Party2SourceID, options.DateFrom, options.DateTo,
 		relation, options.Category, limit, offset)
@@ -320,18 +320,19 @@ func attachComparisonCategories(ctx context.Context, pool *pgxpool.Pool, motions
 }
 
 // comparisonPairsSQL classifies both parties' positions per motion and pairs
-// them up. It mirrors LoadPartyLikeness: only motions where a party cast a
+// them up. It mirrors LoadPartyLikeness: only motions where both parties cast a
 // clear (non-tied) Voor/Tegen majority count, so the totals derived here match
-// the likeness matrix cell that links to this page.
+// the likeness matrix cell that links to this page. Sort on pairs.proposed_at:
+// sorting on motions makes the planner walk every motion.
 func comparisonPairsSQL() string {
 	return `
-		WITH party_positions AS (
+		WITH party_votes AS (
 			SELECT v.motion_key,
-			       v.party_source_id,
-			       CASE
-			         WHEN SUM(CASE WHEN v.vote_type = 'Voor' THEN 1 ELSE 0 END) > SUM(CASE WHEN v.vote_type = 'Tegen' THEN 1 ELSE 0 END) THEN 'FOR'
-			         ELSE 'AGAINST'
-			       END AS position
+			       m.proposed_at,
+			       COUNT(*) FILTER (WHERE v.party_source_id = $2 AND v.vote_type = 'Voor') AS party1_for,
+			       COUNT(*) FILTER (WHERE v.party_source_id = $2 AND v.vote_type = 'Tegen') AS party1_against,
+			       COUNT(*) FILTER (WHERE v.party_source_id = $3 AND v.vote_type = 'Voor') AS party2_for,
+			       COUNT(*) FILTER (WHERE v.party_source_id = $3 AND v.vote_type = 'Tegen') AS party2_against
 			FROM votes v
 			JOIN motions m ON m.motion_key = v.motion_key
 			WHERE m.jurisdiction_key = $1
@@ -342,18 +343,17 @@ func comparisonPairsSQL() string {
 			  AND v.vote_type IN ('Voor', 'Tegen')
 			  AND ($4::timestamptz IS NULL OR m.proposed_at >= $4)
 			  AND ($5::timestamptz IS NULL OR m.proposed_at <= $5)
-			GROUP BY v.motion_key, v.party_source_id
-			HAVING SUM(CASE WHEN v.vote_type = 'Voor' THEN 1 ELSE 0 END) <> SUM(CASE WHEN v.vote_type = 'Tegen' THEN 1 ELSE 0 END)
+			GROUP BY v.motion_key, m.proposed_at
 		),
 		pairs AS (
-			SELECT p1.motion_key,
-			       p1.position AS party1_position,
-			       p2.position AS party2_position,
-			       (p1.position = p2.position) AS agree
-			FROM party_positions p1
-			JOIN party_positions p2 ON p2.motion_key = p1.motion_key
-			                       AND p2.party_source_id = $3
-			WHERE p1.party_source_id = $2
+			SELECT motion_key,
+			       proposed_at,
+			       CASE WHEN party1_for > party1_against THEN 'FOR' ELSE 'AGAINST' END AS party1_position,
+			       CASE WHEN party2_for > party2_against THEN 'FOR' ELSE 'AGAINST' END AS party2_position,
+			       (party1_for > party1_against) = (party2_for > party2_against) AS agree
+			FROM party_votes
+			WHERE party1_for <> party1_against
+			  AND party2_for <> party2_against
 		)
 	`
 }

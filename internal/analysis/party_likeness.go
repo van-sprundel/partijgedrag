@@ -144,9 +144,9 @@ func LoadPartyLikeness(ctx context.Context, pool *pgxpool.Pool, options PartyLik
 		minCommon = 10
 	}
 
-	cacheKey := fmt.Sprintf("analysis:party_likeness:%s:%s:%s:%d", jurisdiction, formatOptTime(options.DateFrom), formatOptTime(options.DateTo), minCommon)
+	cacheKey := fmt.Sprintf("analysis:party_likeness:%s:%s:%s", jurisdiction, formatOptTime(options.DateFrom), formatOptTime(options.DateTo))
 	if cached, ok := cache.Global().Get(cacheKey); ok {
-		return copyPartyLikeness(cached.([]PartyLikeness)), nil
+		return filterLikenessByCommon(cached.([]PartyLikeness), minCommon), nil
 	}
 
 	rows, err := pool.Query(ctx, `
@@ -202,7 +202,7 @@ func LoadPartyLikeness(ctx context.Context, pool *pgxpool.Pool, options PartyLik
 		LEFT JOIN parties party2 ON party2.source_key = 'tweedekamer-odata-v2'
 		                         AND party2.source_id = ps.party2_source_id
 		ORDER BY similarity DESC, common_motions DESC, party1_name, party2_name
-	`, jurisdiction, options.DateFrom, options.DateTo, minCommon)
+	`, jurisdiction, options.DateFrom, options.DateTo, 1)
 	if err != nil {
 		return nil, err
 	}
@@ -221,7 +221,7 @@ func LoadPartyLikeness(ctx context.Context, pool *pgxpool.Pool, options PartyLik
 	}
 
 	cache.Global().Set(cacheKey, copyPartyLikeness(rowsOut))
-	return rowsOut, nil
+	return filterLikenessByCommon(rowsOut, minCommon), nil
 }
 
 func formatOptTime(t *time.Time) string {
@@ -258,4 +258,14 @@ func copyMapBool(src map[string]bool) map[string]bool {
 		dst[k] = v
 	}
 	return dst
+}
+
+func filterLikenessByCommon(rows []PartyLikeness, minCommon int) []PartyLikeness {
+	out := make([]PartyLikeness, 0, len(rows))
+	for _, row := range rows {
+		if row.CommonMotions >= minCommon {
+			out = append(out, row)
+		}
+	}
+	return out
 }

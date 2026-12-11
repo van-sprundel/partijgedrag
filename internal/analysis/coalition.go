@@ -68,9 +68,9 @@ func LoadCoalitionAnalysis(ctx context.Context, pool *pgxpool.Pool, options Coal
 		minCommon = 5
 	}
 
-	cacheKey := fmt.Sprintf("analysis:coalition_analysis:%s:%d", options.Period.PeriodKey, minCommon)
+	cacheKey := "analysis:coalition_analysis:" + options.Period.PeriodKey
 	if cached, ok := cache.Global().Get(cacheKey); ok {
-		return cached.(CoalitionAnalysis), nil
+		return withMinCommon(cached.(CoalitionAnalysis), minCommon), nil
 	}
 
 	coalitionParties := normalizedPartyNames(options.Period.Parties)
@@ -82,14 +82,25 @@ func LoadCoalitionAnalysis(ctx context.Context, pool *pgxpool.Pool, options Coal
 	}
 	analysis.Summary = summary
 
-	parties, err := loadCoalitionPartyAlignment(ctx, pool, options.Period, coalitionParties, minCommon)
+	parties, err := loadCoalitionPartyAlignment(ctx, pool, options.Period, coalitionParties, 1)
 	if err != nil {
 		return CoalitionAnalysis{}, err
 	}
 	analysis.Parties = parties
 
 	cache.Global().Set(cacheKey, analysis)
-	return analysis, nil
+	return withMinCommon(analysis, minCommon), nil
+}
+
+func withMinCommon(analysis CoalitionAnalysis, minCommon int) CoalitionAnalysis {
+	parties := make([]CoalitionPartyAlignment, 0, len(analysis.Parties))
+	for _, party := range analysis.Parties {
+		if party.CommonMotions >= minCommon {
+			parties = append(parties, party)
+		}
+	}
+	analysis.Parties = parties
+	return analysis
 }
 
 func LoadCoalitionMotions(ctx context.Context, pool *pgxpool.Pool, options CoalitionMotionOptions) ([]CoalitionMotion, error) {
@@ -110,9 +121,32 @@ func LoadCoalitionMotions(ctx context.Context, pool *pgxpool.Pool, options Coali
 		return nil, fmt.Errorf("invalid relation %q", options.Relation)
 	}
 
-	cacheKey := fmt.Sprintf("analysis:coalition_motions:%s:%s:%s:%d:%d", options.Period.PeriodKey, options.PartySourceID, relation, limit, offset)
+	all, err := loadAllCoalitionMotions(ctx, pool, options.Period, options.PartySourceID)
+	if err != nil {
+		return nil, err
+	}
+
+	motions := []CoalitionMotion{}
+	skipped := 0
+	for _, motion := range all {
+		if relation == "with" && !motion.WithCoalition || relation == "against" && motion.WithCoalition {
+			continue
+		}
+		if skipped < offset {
+			skipped++
+			continue
+		}
+		if len(motions) == limit {
+			break
+		}
+		motions = append(motions, motion)
+	}
+	return motions, nil
+}
+func loadAllCoalitionMotions(ctx context.Context, pool *pgxpool.Pool, period CabinetPeriod, partySourceID string) ([]CoalitionMotion, error) {
+	cacheKey := fmt.Sprintf("analysis:coalition_motions:%s:%s", period.PeriodKey, partySourceID)
 	if cached, ok := cache.Global().Get(cacheKey); ok {
-		return copyCoalitionMotions(cached.([]CoalitionMotion)), nil
+		return cached.([]CoalitionMotion), nil
 	}
 
 	rows, err := pool.Query(ctx, coalitionPositionSQL()+`
@@ -140,26 +174,8 @@ func LoadCoalitionMotions(ctx context.Context, pool *pgxpool.Pool, options Coali
 		WHERE cbm.coalition_for <> cbm.coalition_against
 		  AND cbm.coalition_parties_seen >= 2
 		  AND pp.party_source_id = $5
-		  AND (
-		    $6::text = 'all'
-		    OR (
-		      $6::text = 'with'
-		      AND (
-		        (cbm.coalition_for > cbm.coalition_against AND pp.position = 'FOR')
-		        OR (cbm.coalition_against > cbm.coalition_for AND pp.position = 'AGAINST')
-		      )
-		    )
-		    OR (
-		      $6::text = 'against'
-		      AND (
-		        (cbm.coalition_for > cbm.coalition_against AND pp.position = 'AGAINST')
-		        OR (cbm.coalition_against > cbm.coalition_for AND pp.position = 'FOR')
-		      )
-		    )
-		  )
 		ORDER BY m.proposed_at DESC NULLS LAST, m.motion_key
-		LIMIT $7 OFFSET $8
-	`, options.Period.Jurisdiction, options.Period.StartedOn, options.Period.EndedOn, normalizedPartyNames(options.Period.Parties), options.PartySourceID, relation, limit, offset)
+	`, period.Jurisdiction, period.StartedOn, period.EndedOn, normalizedPartyNames(period.Parties), partySourceID)
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +206,7 @@ func LoadCoalitionMotions(ctx context.Context, pool *pgxpool.Pool, options Coali
 		return nil, err
 	}
 
-	cache.Global().Set(cacheKey, copyCoalitionMotions(motions))
+	cache.Global().Set(cacheKey, motions)
 	return motions, nil
 }
 

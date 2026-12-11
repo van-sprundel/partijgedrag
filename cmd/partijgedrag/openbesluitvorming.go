@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"partijgedrag/internal/cache"
 	"partijgedrag/internal/categorize"
 	"partijgedrag/internal/config"
 	"partijgedrag/internal/db"
@@ -88,6 +87,8 @@ func runSyncOpenBesluitvorming(ctx context.Context, cfg config.Config, database 
 }
 
 func syncOpenBesluitvorming(ctx context.Context, cfg config.Config, database *db.DB, sources []string, documentLimit int) error {
+	lastRunID := lastIngestionRunID(ctx, database)
+	categorized := false
 	client := openbesluitvorming.NewClient(cfg.OpenBesluitvormingBaseURL)
 	var failures []error
 	for _, source := range sources {
@@ -109,30 +110,32 @@ func syncOpenBesluitvorming(ctx context.Context, cfg config.Config, database *db
 				continue
 			}
 		}
-		if err := categorizeOpenBesluitvorming(ctx, database, source); err != nil {
+		assigned, err := categorizeOpenBesluitvorming(ctx, database, source)
+		if err != nil {
 			failures = append(failures, fmt.Errorf("%s categorize: %w", source, err))
 		}
+		categorized = categorized || assigned
 	}
-	cache.Global().Invalidate()
+	invalidateCacheIfChanged(ctx, database, lastRunID, categorized)
 	return errors.Join(failures...)
 }
 
 // categorizeOpenBesluitvorming assigns themes to a source's new motions.
 // Gemeenten have no themes yet, which is not an error.
-func categorizeOpenBesluitvorming(ctx context.Context, database *db.DB, source string) error {
+func categorizeOpenBesluitvorming(ctx context.Context, database *db.DB, source string) (bool, error) {
 	jurisdiction, err := ingest.OpenBesluitvormingJurisdictionKey(ctx, database.Pool, source)
 	if err != nil {
-		return err
+		return false, err
 	}
 	stats, err := categorize.Run(ctx, database.Pool, categorize.Options{Jurisdiction: jurisdiction})
 	if errors.Is(err, categorize.ErrNoCategories) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	fmt.Printf("categorize complete jurisdiction=%s seen=%d matched=%d assignments=%d\n", jurisdiction, stats.MotionsSeen, stats.MotionsMatched, stats.Assignments)
-	return nil
+	return stats.Assignments > 0, nil
 }
 
 func runStatusOpenBesluitvorming(ctx context.Context, database *db.DB, args []string) error {

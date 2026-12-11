@@ -47,9 +47,16 @@ func LoadPartyFocus(ctx context.Context, pool *pgxpool.Pool, options PartyFocusO
 		jurisdiction = "nl-tweede-kamer"
 	}
 
-	cacheKey := fmt.Sprintf("analysis:party_focus:%s:%s:%s:%s:%d", jurisdiction, options.PartySourceID, formatOptTime(options.DateFrom), formatOptTime(options.DateTo), options.MinCommon)
+	minCommon := options.MinCommon
+	if minCommon <= 0 {
+		minCommon = 10
+	}
+
+	cacheKey := fmt.Sprintf("analysis:party_focus:%s:%s:%s:%s", jurisdiction, options.PartySourceID, formatOptTime(options.DateFrom), formatOptTime(options.DateTo))
 	if cached, ok := cache.Global().Get(cacheKey); ok {
-		return cached.(PartyFocus), nil
+		focus := cached.(PartyFocus)
+		focus.Likeness = filterLikenessByCommon(focus.Likeness, minCommon)
+		return focus, nil
 	}
 
 	focus := PartyFocus{}
@@ -93,6 +100,7 @@ func LoadPartyFocus(ctx context.Context, pool *pgxpool.Pool, options PartyFocusO
 	focus.Likeness = likeness
 
 	cache.Global().Set(cacheKey, focus)
+	focus.Likeness = filterLikenessByCommon(focus.Likeness, minCommon)
 	return focus, nil
 }
 
@@ -102,11 +110,6 @@ func LoadPartyFocus(ctx context.Context, pool *pgxpool.Pool, options PartyFocusO
 // here we only need a single row out of that matrix, so we anchor the join on
 // the target party and avoid materialising every other pair.
 func loadPartyLikenessForParty(ctx context.Context, pool *pgxpool.Pool, jurisdiction string, options PartyFocusOptions) ([]PartyLikeness, error) {
-	minCommon := options.MinCommon
-	if minCommon <= 0 {
-		minCommon = 10
-	}
-
 	rows, err := pool.Query(ctx, `
 		WITH party_positions AS (
 			SELECT v.motion_key,
@@ -148,7 +151,7 @@ func loadPartyLikenessForParty(ctx context.Context, pool *pgxpool.Pool, jurisdic
 		         COALESCE(party2.short_name, pp2.party_source_id)
 		HAVING COUNT(*) >= $5
 		ORDER BY similarity DESC, common_motions DESC, party2_name
-	`, jurisdiction, options.PartySourceID, options.DateFrom, options.DateTo, minCommon)
+	`, jurisdiction, options.PartySourceID, options.DateFrom, options.DateTo, 1)
 	if err != nil {
 		return nil, err
 	}

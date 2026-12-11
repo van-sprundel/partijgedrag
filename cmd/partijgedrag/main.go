@@ -525,6 +525,9 @@ func defaultSyncSettings(cfg config.Config) tweedeKamerSyncSettings {
 }
 
 func syncTweedeKamer(ctx context.Context, cfg config.Config, database *db.DB, settings tweedeKamerSyncSettings) error {
+	lastRunID := lastIngestionRunID(ctx, database)
+	categorized := false
+	defer func() { invalidateCacheIfChanged(ctx, database, lastRunID, categorized) }()
 	client := tweedekamer.NewClient(cfg.TweedeKamerODataBaseURL)
 	if !settings.SkipParties {
 		fmt.Println("sync step=parties")
@@ -612,11 +615,34 @@ func syncTweedeKamer(ctx context.Context, cfg config.Config, database *db.DB, se
 			return err
 		}
 		fmt.Printf("categorize complete seen=%d matched=%d assignments=%d\n", stats.MotionsSeen, stats.MotionsMatched, stats.Assignments)
+		categorized = stats.Assignments > 0
 	}
 
-	cache.Global().Invalidate()
 	fmt.Println("sync complete source=tweedekamer")
 	return nil
+}
+
+func lastIngestionRunID(ctx context.Context, database *db.DB) int64 {
+	var id int64
+	if err := database.Pool.QueryRow(ctx, `SELECT COALESCE(max(id), 0) FROM ingestion_runs`).Scan(&id); err != nil {
+		return -1
+	}
+	return id
+}
+
+func invalidateCacheIfChanged(ctx context.Context, database *db.DB, afterRunID int64, extra bool) {
+	changed := extra
+	if !changed {
+		err := database.Pool.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM ingestion_runs WHERE id > $1 AND records_changed > 0)
+		`, afterRunID).Scan(&changed)
+		if err != nil {
+			changed = true
+		}
+	}
+	if changed {
+		cache.Global().Invalidate()
+	}
 }
 
 // runPeriodicSync keeps the data fresh from inside the serve process, since the
