@@ -60,20 +60,34 @@ func LoadSiteStats(ctx context.Context, pool *pgxpool.Pool) (SiteStats, error) {
 	var stats SiteStats
 	err := pool.QueryRow(ctx, `
 		WITH motion_stats AS (
-			SELECT count(*) AS motions,
-			       count(*) FILTER (WHERE votes_synced_at IS NOT NULL) AS motions_with_votes
+			SELECT count(*) AS motions
 			FROM motions
 			WHERE source_deleted = false
 			  AND jurisdiction_key = 'nl-tweede-kamer'
+		),
+		-- A synced motion can still have no votes (e.g. aangehouden or
+		-- ingetrokken), so count motions that actually carry votes.
+		-- GROUP BY instead of count(DISTINCT): it hashes rather than sorts.
+		votes_per_motion AS (
+			SELECT v.motion_key, count(*) AS votes
+			FROM votes v
+			JOIN motions m ON m.motion_key = v.motion_key
+			WHERE v.source_deleted = false
+			  AND m.source_deleted = false
+			  AND m.jurisdiction_key = 'nl-tweede-kamer'
+			GROUP BY v.motion_key
+		),
+		vote_stats AS (
+			SELECT count(*) AS motions_with_votes,
+			       COALESCE(sum(votes), 0) AS votes
+			FROM votes_per_motion
 		)
 		SELECT
 		  (SELECT count(*) FROM parties WHERE source_deleted = false AND jurisdiction_key = 'nl-tweede-kamer'),
-		  motions,
-		  motions_with_votes,
-		  (SELECT count(*) FROM votes v
-		   JOIN motions m ON m.motion_key = v.motion_key
-		   WHERE v.source_deleted = false AND m.jurisdiction_key = 'nl-tweede-kamer')
-		FROM motion_stats
+		  motion_stats.motions,
+		  vote_stats.motions_with_votes,
+		  vote_stats.votes
+		FROM motion_stats, vote_stats
 	`).Scan(
 		&stats.Parties,
 		&stats.Motions,
