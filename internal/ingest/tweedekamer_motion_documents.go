@@ -192,7 +192,7 @@ func (ingest TweedeKamerMotionDocumentsIngest) processMotionCandidate(ctx contex
 	xmlData, err := ingest.Documents.FetchDocument(ctx, documentURL)
 	if errors.Is(err, officielebekendmakingen.ErrNotFound) {
 		result.outcome = "not_published"
-		result.changed, result.err = ingest.storeResult(ctx, motion, nil, &documentURL)
+		result.changed, result.err = ingest.storeUnpublished(ctx, motion, documentURL)
 		return result
 	}
 	if err != nil {
@@ -304,6 +304,29 @@ func (ingest TweedeKamerMotionDocumentsIngest) storeResult(ctx context.Context, 
 		}
 	}
 	return changed, nil
+}
+
+func (ingest TweedeKamerMotionDocumentsIngest) storeUnpublished(ctx context.Context, motion motionDocumentCandidate, documentURL string) (bool, error) {
+	tag, err := ingest.Pool.Exec(ctx, `
+		UPDATE motions
+		SET document_url = $2,
+		    document_synced_at = now(),
+		    updated_at = now()
+		WHERE motion_key = $1
+		  AND document_url IS DISTINCT FROM $2
+	`, motion.MotionKey, documentURL)
+	if err != nil {
+		return false, err
+	}
+	if tag.RowsAffected() > 0 {
+		return true, nil
+	}
+	_, err = ingest.Pool.Exec(ctx, `
+		UPDATE motions
+		SET document_synced_at = now()
+		WHERE motion_key = $1
+	`, motion.MotionKey)
+	return false, err
 }
 
 type motionDocumentCandidate struct {
