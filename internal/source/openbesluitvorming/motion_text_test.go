@@ -218,3 +218,20 @@ func TestCutClosingTail(t *testing.T) {
 		}
 	}
 }
+
+func TestExtractBulletPointsVerdictHeadings(t *testing.T) {
+	markdown := `Constaterende dat het voorstel de lasten verhoogt;
+Keurt het voorstel af;
+Zegt toe de raad jaarlijks te informeren.
+
+En gaat over tot de orde van de dag.`
+	got := ExtractBulletPoints(markdown)
+	want := []string{
+		"Constaterende dat het voorstel de lasten verhoogt;",
+		"Keurt het voorstel af;",
+		"Zegt toe de raad jaarlijks te informeren.",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}

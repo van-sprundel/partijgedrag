@@ -1964,26 +1964,24 @@ func positieLabel(position string) string {
 	return position
 }
 
-var dictumBullet = regexp.MustCompile(`(?i)^\s*(verzoekt|vraagt|draagt|roept|geeft|spreekt|verzoeken|vragen|dragen|roepen|geven|spreken)\b`)
+var dictumBullet = regexp.MustCompile(`(?i)^\s*(verzoekt|vraagt|draagt|roept|geeft|spreekt|keurt|zegt|nodigt|verzoeken|vragen|dragen|roepen|geven|spreken)\b`)
 
 type motionDictum struct {
 	Asks    []string
 	Reasons []string
 }
 
+// splitDictum folds the considerations and keeps the request open: as on
+// the old site, everything before the first request is reasoning, and
+// everything from there on belongs to it. Without a recognisable request
+// every bullet stays visible.
 func splitDictum(bullets []string) motionDictum {
-	var text motionDictum
-	for _, bullet := range bullets {
+	for index, bullet := range bullets {
 		if dictumBullet.MatchString(bullet) {
-			text.Asks = append(text.Asks, bullet)
-		} else {
-			text.Reasons = append(text.Reasons, bullet)
+			return motionDictum{Asks: bullets[index:], Reasons: bullets[:index]}
 		}
 	}
-	if len(text.Asks) == 0 {
-		return motionDictum{Asks: bullets}
-	}
-	return text
+	return motionDictum{Asks: bullets}
 }
 
 // document_url is the kamerstuk xml that ingest downloads, the same address

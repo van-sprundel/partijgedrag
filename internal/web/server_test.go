@@ -289,13 +289,17 @@ func TestMotionPageShowsText(t *testing.T) {
 }
 
 func TestSplitDictum(t *testing.T) {
-	bullets := []string{"Constaterende dat A", "Overwegende dat B", "Verzoekt de regering C", "Spreekt uit dat D"}
+	bullets := []string{"Constaterende dat A", "Overwegende dat B", "Verzoekt de regering C", "Spreekt uit dat D", "Keurt het voorstel af"}
 	got := splitDictum(bullets)
-	if strings.Join(got.Asks, "|") != "Verzoekt de regering C|Spreekt uit dat D" {
+	if strings.Join(got.Asks, "|") != "Verzoekt de regering C|Spreekt uit dat D|Keurt het voorstel af" {
 		t.Errorf("asks = %q", got.Asks)
 	}
 	if strings.Join(got.Reasons, "|") != "Constaterende dat A|Overwegende dat B" {
 		t.Errorf("reasons = %q", got.Reasons)
+	}
+	listed := splitDictum([]string{"overwegende dat A", "verzoekt de regering:", "- B te doen;", "- C te laten"})
+	if strings.Join(listed.Asks, "|") != "verzoekt de regering:|- B te doen;|- C te laten" {
+		t.Errorf("items after the request belong to it, asks = %q", listed.Asks)
 	}
 	plain := splitDictum([]string{"Constaterende dat A"})
 	if len(plain.Asks) != 1 || plain.Reasons != nil {

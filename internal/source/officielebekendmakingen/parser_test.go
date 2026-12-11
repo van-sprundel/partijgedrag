@@ -40,6 +40,42 @@ func TestExtractBulletPoints(t *testing.T) {
 	}
 }
 
+func TestExtractBulletPointsKeepsWholeBody(t *testing.T) {
+	cases := []struct {
+		file  string
+		first string
+		last  string
+		count int
+	}{
+		{"kst-21501-20-1561.xml", "overwegende dat de Minister-President weigert zijn veto in te zetten tegen het herstelfonds;", "zegt het vertrouwen in de Minister-President op", 3},
+		{"kst-35300-III-9.xml", "overwegende dat op 5\u00a0mei 2020 wordt gevierd dat Nederland 75 jaar geleden bevrijd is;", "spreekt als haar mening uit dat het wenselijk is dat 5\u00a0mei voor zo veel mogelijk mensen een vrije dag wordt", 3},
+		{"kst-30234-319.xml", "constaterende dat de motie-Van der Laan c.s. (30\u00a0234, nr.\u00a0281) over dat het Centrum Veilige Sport volledig onafhankelijk moet worden, Kamerbreed is aangenomen, maar nog niet is uitgevoerd;", "spreekt uit dat de onafhankelijkheid van het Centrum Veilige Sport niet langer op zich kan laten wachten", 7},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.file, func(t *testing.T) {
+			xmlData, err := os.ReadFile("testdata/" + testCase.file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			result, err := ExtractBulletPoints(xmlData)
+			if err != nil || result == nil {
+				t.Fatalf("ExtractBulletPoints: %v, %v", result, err)
+			}
+			bullets := result.BulletPoints
+			if len(bullets) != testCase.count || bullets[0] != testCase.first || bullets[len(bullets)-1] != testCase.last {
+				t.Errorf("got %d bullets:\n%s", len(bullets), strings.Join(bullets, "\n"))
+			}
+		})
+	}
+}
+
+func TestMotionBodyWithoutMarkers(t *testing.T) {
+	got := motionBody([]string{"De Kamer", "overwegende dat A;", "voorts overwegende dat B;", "roept de regering op C", "Wilders"})
+	if strings.Join(got, "|") != "overwegende dat A;|voorts overwegende dat B;|roept de regering op C" {
+		t.Errorf("motionBody = %q", got)
+	}
+}
+
 func TestExtractBulletPointsNonMotion(t *testing.T) {
 	xmlData := []byte(`<?xml version="1.0" encoding="utf-8"?>
 <officiele-publicatie>
@@ -76,5 +112,22 @@ func TestDocumentURL(t *testing.T) {
 	}
 	if !strings.HasPrefix(DocumentURL("36045", "", 1), "https://zoek.officielebekendmakingen.nl/") {
 		t.Error("unexpected host")
+	}
+}
+
+func TestExtractBulletPointsReadsListedRequest(t *testing.T) {
+	xmlData, err := os.ReadFile("testdata/kst-25295-159.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := ExtractBulletPoints(xmlData)
+	if err != nil || result == nil {
+		t.Fatalf("ExtractBulletPoints: %v, %v", result, err)
+	}
+	bullets := result.BulletPoints
+	if len(bullets) != 6 || !strings.HasPrefix(bullets[1], "verzoekt de regering, de gevolgen van corona") ||
+		bullets[3] != "huurders en huiseigenaren en gevolgen van eventuele betalingsproblemen;" ||
+		bullets[5] != "en eventuele problemen voortvarend en zo goed als mogelijk op te lossen" {
+		t.Errorf("got %d bullets:\n%s", len(bullets), strings.Join(bullets, "\n"))
 	}
 }

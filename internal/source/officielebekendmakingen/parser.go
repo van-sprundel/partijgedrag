@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/xml"
 	"fmt"
+	"html"
 	"io"
 	"regexp"
 	"strings"
@@ -12,22 +13,58 @@ import (
 	"golang.org/x/text/transform"
 )
 
-var motionTitleRegex = regexp.MustCompile(`\bmotie\b`)
+var (
+	motionTitleRegex = regexp.MustCompile(`\bmotie\b`)
+	// The body of a motion sits between "gehoord de beraadslaging" and the
+	// closing formula; the request is not always "verzoekt" ("spreekt uit",
+	// "zegt het vertrouwen op", "roept op") and considerations can start
+	// with "voorts" or "tevens".
+	bodyStart  = regexp.MustCompile(`^gehoord de beraadslaging`)
+	bodyEnd    = regexp.MustCompile(`^en gaa[tn] over tot de orde`)
+	bodyPrefix = regexp.MustCompile(`^(?:(?:voorts|tevens|mede) )?(?:constaterende|overwegende|verzoekt|spreekt|roept|draagt|zegt|keurt|vraagt|nodigt)\b`)
+	markup     = regexp.MustCompile(`<[^>]*>`)
+	whitespace = regexp.MustCompile(`\s+`)
+)
 
-// bulletPrefixes mark the paragraphs that make up the body of a motion:
-// the considerations (constaterende/overwegende) and the request (verzoekt).
-var bulletPrefixes = []string{
-	"constaterende",
-	"overwegende",
-	"verzoekt",
-}
-
+// al keeps its inner markup: references (<extref>) sit inside a sentence.
 type al struct {
-	Content string `xml:",chardata"`
+	Content string `xml:",innerxml"`
 }
 
+func (paragraph al) text() string {
+	text := html.UnescapeString(markup.ReplaceAllString(paragraph.Content, ""))
+	return strings.TrimSuffix(strings.TrimSpace(whitespace.ReplaceAllString(text, " ")), ",")
+}
+
+// tekst collects every <al> in document order, also those nested in an
+// <al-groep> or a <lijst>: a request often lists its points
+// ("verzoekt de regering: – …; – …").
 type tekst struct {
-	Al []al `xml:"al"`
+	Al []al
+}
+
+func (body *tekst) UnmarshalXML(decoder *xml.Decoder, start xml.StartElement) error {
+	for {
+		token, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		switch element := token.(type) {
+		case xml.StartElement:
+			if element.Name.Local != "al" {
+				continue
+			}
+			var paragraph al
+			if err := decoder.DecodeElement(&paragraph, &element); err != nil {
+				return err
+			}
+			body.Al = append(body.Al, paragraph)
+		case xml.EndElement:
+			if element.Name == start.Name {
+				return nil
+			}
+		}
+	}
 }
 
 type vrijeTekst struct {
@@ -84,23 +121,43 @@ func ExtractBulletPoints(xmlData []byte) (*DocumentResult, error) {
 		return nil, nil
 	}
 
-	var bulletPoints []string
+	var paragraphs []string
 	for _, paragraph := range doc.Kamerstuk.Stuk.Algemeen.VrijeTekst.Tekst.Al {
-		content := strings.TrimSuffix(strings.TrimSpace(paragraph.Content), ",")
-		if content == "" {
-			continue
-		}
-		lowerContent := strings.ToLower(content)
-		for _, prefix := range bulletPrefixes {
-			if strings.HasPrefix(lowerContent, prefix) {
-				bulletPoints = append(bulletPoints, content)
-				break
-			}
+		if text := paragraph.text(); text != "" {
+			paragraphs = append(paragraphs, text)
 		}
 	}
 
 	return &DocumentResult{
 		Title:        title,
-		BulletPoints: bulletPoints,
+		BulletPoints: motionBody(paragraphs),
 	}, nil
+}
+
+// motionBody keeps every paragraph between the preamble and the closing
+// formula. Without both markers it falls back to the paragraphs that start
+// like a consideration or a request, so signatures never slip in.
+func motionBody(paragraphs []string) []string {
+	start, end := -1, -1
+	for index, paragraph := range paragraphs {
+		lower := strings.ToLower(paragraph)
+		if start < 0 && bodyStart.MatchString(lower) {
+			start = index + 1
+		}
+		if start >= 0 && bodyEnd.MatchString(lower) {
+			end = index
+			break
+		}
+	}
+	if start >= 0 && end >= start {
+		return paragraphs[start:end]
+	}
+
+	var body []string
+	for _, paragraph := range paragraphs {
+		if bodyPrefix.MatchString(strings.ToLower(paragraph)) {
+			body = append(body, paragraph)
+		}
+	}
+	return body
 }

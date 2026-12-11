@@ -1,0 +1,61 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<officiele-publicatie xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://technische-documentatie.oep.overheid.nl/schema/op-xsd-2012-2">
+  <metadata>
+    <meta name="OVERHEIDop.externMetadataRecord" scheme="" content="https://zoek.officielebekendmakingen.nl/kst-25295-159/metadata.xml" />
+  </metadata>
+  <kamerstuk>
+    <kamerstukkop>
+      <tekstregel inhoud="vergaderjaar">Vergaderjaar 2019-2020</tekstregel>
+      <tekstregel inhoud="kameraanduiding">Tweede Kamer der Staten-Generaal</tekstregel>
+      <tekstregel inhoud="kamernummer">2</tekstregel>
+      <tekstregel inhoud="documenttype">Kamerstukken</tekstregel>
+    </kamerstukkop>
+    <dossier>
+      <dossiernummer>
+        <dossiernr>25 295</dossiernr>
+      </dossiernummer>
+      <titel>Infectieziektenbestrijding</titel>
+    </dossier>
+    <stuk>
+      <stuknr>Nr. <ondernummer kamer="2">159</ondernummer></stuknr>
+      <titel>MOTIE VAN HET LID HIJINK C.S.</titel>
+      <datumtekst>Voorgesteld <datum isodatum="2020-03-18">18 maart 2020</datum></datumtekst>
+      <algemeen>
+        <vrije-tekst>
+          <tekst status="goed">
+            <al>De Kamer,</al>
+            <al>gehoord de beraadslaging,</al>
+            <al>constaterende dat de meest kwetsbaren in de samenleving het grootste risico lopen tijdens de uitbraak van het coronavirus en dus extra bescherming nodig hebben;</al>
+            <al-groep>
+              <al>verzoekt de regering, de gevolgen van corona voor deze groep nauwlettend in de gaten te houden en specifiek aandacht te hebben voor:</al>
+              <lijst type="expliciet" start="1" level="single" nr-sluiting=".">
+                <li>
+                  <li.nr>–</li.nr>
+                  <al>de hulp, ondersteuning en opvang voor dak- en thuislozen;</al>
+                </li>
+                <li>
+                  <li.nr>–</li.nr>
+                  <al>huurders en huiseigenaren en gevolgen van eventuele betalingsproblemen;</al>
+                </li>
+                <li>
+                  <li.nr>–</li.nr>
+                  <al>bevoorrading en ondersteuning van voedselbanken,</al>
+                </li>
+              </lijst>
+              <al>en eventuele problemen voortvarend en zo goed als mogelijk op te lossen,</al>
+            </al-groep>
+            <al>en gaat over tot de orde van de dag.</al>
+            <al-groep>
+              <al>Hijink</al>
+              <al>Asscher</al>
+              <al>Jetten</al>
+              <al>Segers</al>
+              <al>Klaver</al>
+              <al>Pieter Heerma</al>
+            </al-groep>
+          </tekst>
+        </vrije-tekst>
+      </algemeen>
+    </stuk>
+  </kamerstuk>
+</officiele-publicatie>

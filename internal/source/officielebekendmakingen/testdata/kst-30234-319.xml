@@ -1,0 +1,50 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<officiele-publicatie xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://technische-documentatie.oep.overheid.nl/repository/schemas/op-consolidated/op-consolidated_2014-05-15/xsd/op-xsd-2014-05-15.xsd">
+  <metadata>
+    <meta name="OVERHEIDop.externMetadataRecord" scheme="" content="https://zoek.officielebekendmakingen.nl/kst-30234-319/metadata.xml" />
+  </metadata>
+  <kamerstuk>
+    <kamerstukkop>
+      <tekstregel inhoud="vergaderjaar">Vergaderjaar 2021-2022</tekstregel>
+      <tekstregel inhoud="kameraanduiding">Tweede Kamer der Staten-Generaal</tekstregel>
+      <tekstregel inhoud="kamernummer">2</tekstregel>
+      <tekstregel inhoud="documenttype">Kamerstukken</tekstregel>
+    </kamerstukkop>
+    <dossier>
+      <dossiernummer>
+        <dossiernr>30 234</dossiernr>
+      </dossiernummer>
+      <titel>Toekomstig sportbeleid</titel>
+    </dossier>
+    <stuk>
+      <stuknr>Nr. <ondernummer kamer="2">319</ondernummer></stuknr>
+      <titel>MOTIE VAN HET LID VAN DER LAAN C.S.</titel>
+      <datumtekst>Voorgesteld <datum isodatum="2022-07-07">7 juli 2022</datum></datumtekst>
+      <algemeen>
+        <vrije-tekst>
+          <tekst status="goed">
+            <al>De Kamer,</al>
+            <al>gehoord de beraadslaging,</al>
+            <al>constaterende dat de motie-Van der Laan c.s. (<extref doc="kst-30234-281" soort="document" status="actief">30 234, nr. 281</extref>) over dat het Centrum Veilige Sport volledig onafhankelijk moet worden, Kamerbreed is aangenomen, maar nog niet is uitgevoerd;</al>
+            <al>constaterende dat de Minister eerst extra onderzoek laat doen, terwijl zowel het rapport Ongelijke Leggers, als de NOC*NSF en de Kamer pleiten voor een onafhankelijk Centrum Veilige Sport;</al>
+            <al>constaterende dat de Minister ook niet wil toezeggen dat het Centrum Veilige Sport hoe dan ook onafhankelijk wordt;</al>
+            <al>overwegende dat het nog langer uitstellen van een onafhankelijk Centrum Veilige Sport de onveiligheid voor sporters mogelijk langer in stand houdt;</al>
+            <al>overwegende dat er in de afgelopen maanden veel misstanden in de sport aan het licht zijn gekomen: turnen, dansen, tennis, handbal, honkbal en het voetbal;</al>
+            <al>overwegende dat bij grensoverschrijdend gedrag macht en afhankelijkheidsposities vaak een rol spelen;</al>
+            <al>spreekt uit dat de onafhankelijkheid van het Centrum Veilige Sport niet langer op zich kan laten wachten,</al>
+            <?xpp ep?>
+            <al>en gaat over tot de orde van de dag.</al>
+            <al-groep>
+              <al>Van der Laan</al>
+              <al>Westerveld</al>
+              <al>Van Nispen</al>
+              <al>Inge van Dijk</al>
+              <al>Rudmer Heerema</al>
+              <al>Mohandis</al>
+            </al-groep>
+          </tekst>
+        </vrije-tekst>
+      </algemeen>
+    </stuk>
+  </kamerstuk>
+</officiele-publicatie>

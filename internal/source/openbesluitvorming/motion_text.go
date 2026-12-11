@@ -12,9 +12,11 @@ import (
 // line that happens to start with "vragen" stays part of its sentence.
 const pluralAsk = `(?:verzoeken|vragen|dragen|roepen) (?:het|de|gedeputeerde|gs|d&h)\b|spreken uit|geven (?:het|de) \pL+(?: \pL+)? opdracht`
 
+const verdict = `keurt (?:het|de|dit)\b|zegt (?:toe|het|de)\b`
+
 var (
-	sectionHeading      = regexp.MustCompile(`^(constaterende|constaterend|overwegende|overwegend|concluderende|van mening|is van mening|spreekt|verzoekt|vraagt|draagt|roept|geeft (?:het|de) \pL+(?: \pL+)? opdracht|` + pluralAsk + `)\b`)
-	midLineHeading      = regexp.MustCompile(`[;.,]\s+(Constaterende|Overwegende|Spreekt uit|Verzoekt|Vraagt|Draagt|Roept|Geeft (?:het|de) \pL+(?: \pL+)? opdracht|(?i:` + pluralAsk + `))`)
+	sectionHeading      = regexp.MustCompile(`^(constaterende|constaterend|overwegende|overwegend|concluderende|van mening|is van mening|spreekt|verzoekt|vraagt|draagt|roept|geeft (?:het|de) \pL+(?: \pL+)? opdracht|` + pluralAsk + `|` + verdict + `)\b`)
+	midLineHeading      = regexp.MustCompile(`[;.,]\s+(Constaterende|Overwegende|Spreekt uit|Verzoekt|Vraagt|Draagt|Roept|Geeft (?:het|de) \pL+(?: \pL+)? opdracht|(?i:` + pluralAsk + `|` + verdict + `))`)
 	trailingConjunction = regexp.MustCompile(`;\s*en(?:\s+dat)?$`)
 	endOfBody           = regexp.MustCompile(`^(en gaat over|en gaan over|en gaat tot de orde|gaat over tot de orde|gaan over tot de orde|ingediend door|indiener|indieners|namens|ondertekend|ondertekening|toelichting)\b`)
 	closingFormula      = regexp.MustCompile(`(?i)(?:(?:^|\s)\S{1,3}\s+)?\b(?:g?aa[tn] over tot de|over tot de orde|tot de orde van de dag)\b`)
