@@ -57,8 +57,8 @@
             <td>{{ .PartyName }}</td>
             <td>{{ if .CoalitionParty }}<span class="position position-FOR">Coalitie</span>{{ else }}<span class="muted">Oppositie</span>{{ end }}</td>
             <td class="num">{{ printf "%.1f%%" .Alignment }}</td>
-            <td class="num">{{ if .WithURL }}<a href="{{ .WithURL }}">{{ .WithCoalition }}</a>{{ else }}{{ .WithCoalition }}{{ end }}</td>
-            <td class="num">{{ if .AgainstURL }}<a href="{{ .AgainstURL }}">{{ .AgainstCoalition }}</a>{{ else }}{{ .AgainstCoalition }}{{ end }}</td>
+            <td class="num">{{ if .WithURL }}<a href="{{ .WithURL }}" rel="nofollow">{{ .WithCoalition }}</a>{{ else }}{{ .WithCoalition }}{{ end }}</td>
+            <td class="num">{{ if .AgainstURL }}<a href="{{ .AgainstURL }}" rel="nofollow">{{ .AgainstCoalition }}</a>{{ else }}{{ .AgainstCoalition }}{{ end }}</td>
             <td class="num">{{ .CommonMotions }}</td>
           </tr>
         {{ else }}

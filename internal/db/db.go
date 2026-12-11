@@ -2,7 +2,10 @@ package db
 
 import (
 	"context"
+	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgconn/ctxwatch"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -17,6 +20,9 @@ func Connect(ctx context.Context, databaseURL string) (*DB, error) {
 	}
 	if _, set := config.ConnConfig.RuntimeParams["plan_cache_mode"]; !set {
 		config.ConnConfig.RuntimeParams["plan_cache_mode"] = "force_custom_plan"
+	}
+	config.ConnConfig.BuildContextWatcherHandler = func(conn *pgconn.PgConn) ctxwatch.Handler {
+		return &pgconn.CancelRequestContextWatcherHandler{Conn: conn, DeadlineDelay: 5 * time.Second}
 	}
 
 	pool, err := pgxpool.NewWithConfig(ctx, config)

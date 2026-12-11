@@ -55,7 +55,7 @@
         </select>
       </label>
       <button type="submit">Toon periode</button>
-      <a class="chip-link" href="{{ .SwapURL }}">⇄ Draai om</a>
+      <a class="chip-link" href="{{ .SwapURL }}" rel="nofollow">⇄ Draai om</a>
     </form>
   </section>
 
@@ -76,7 +76,7 @@
         <tbody>
           {{ range .Categories }}
             <tr {{ if .Selected }}class="row-selected"{{ end }}>
-              <td><a class="tag tag-{{ .Kind }}" href="{{ .URL }}">{{ .Name }}</a></td>
+              <td><a class="tag tag-{{ .Kind }}" href="{{ .URL }}" rel="nofollow">{{ .Name }}</a></td>
               <td class="num">{{ .CommonMotions }}</td>
               <td>
                 <div class="agreebar" role="img" aria-label="{{ printf "%.0f" .Agreement }} procent eens">
@@ -105,10 +105,10 @@
 
     <div class="toggle-row">
       {{ range .Relations }}
-        <a class="toggle{{ if .Selected }} toggle-on{{ end }}" href="{{ .URL }}">{{ .Label }} <span class="toggle-count">{{ .Count }}</span></a>
+        <a class="toggle{{ if .Selected }} toggle-on{{ end }}" href="{{ .URL }}" rel="nofollow">{{ .Label }} <span class="toggle-count">{{ .Count }}</span></a>
       {{ end }}
       {{ if .Category }}
-        <a class="toggle toggle-clear" href="{{ .ClearURL }}">{{ .CategoryName }} ✕</a>
+        <a class="toggle toggle-clear" href="{{ .ClearURL }}" rel="nofollow">{{ .CategoryName }} ✕</a>
       {{ end }}
     </div>
 
@@ -149,8 +149,8 @@
     </div>
 
     <nav class="pagination">
-      {{ if .PrevURL }}<a href="{{ .PrevURL }}">← Vorige</a>{{ end }}
-      {{ if .NextURL }}<a href="{{ .NextURL }}">Volgende →</a>{{ end }}
+      {{ if .PrevURL }}<a href="{{ .PrevURL }}" rel="nofollow">← Vorige</a>{{ end }}
+      {{ if .NextURL }}<a href="{{ .NextURL }}" rel="nofollow">Volgende →</a>{{ end }}
     </nav>
   </section>
 {{ end }}

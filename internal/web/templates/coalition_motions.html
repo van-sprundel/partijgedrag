@@ -40,8 +40,8 @@
     </table>
 
     <nav class="pagination">
-      {{ if .ShowPrev }}<a href="{{ .PrevURL }}">← Vorige</a>{{ end }}
-      {{ if .ShowNext }}<a href="{{ .NextURL }}">Volgende →</a>{{ end }}
+      {{ if .ShowPrev }}<a href="{{ .PrevURL }}" rel="nofollow">← Vorige</a>{{ end }}
+      {{ if .ShowNext }}<a href="{{ .NextURL }}" rel="nofollow">Volgende →</a>{{ end }}
     </nav>
   </section>
 {{ end }}

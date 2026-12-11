@@ -123,22 +123,23 @@ func (server Server) Register(mux *http.ServeMux) {
 		staticFS.ServeHTTP(w, r)
 	}))
 
+	mux.HandleFunc("GET /robots.txt", serveRobots)
 	mux.HandleFunc("GET /", server.cached(cache.PolicyDynamic, server.home))
 	mux.HandleFunc("GET /over", server.cached(cache.PolicyDynamic, server.about))
 	mux.HandleFunc("GET /partijen/{sourceID}/logo", server.partyLogo)
-	mux.HandleFunc("GET /partijgelijkenis", server.cached(cache.PolicyDynamic, server.partyLikeness))
-	mux.HandleFunc("GET /partijgelijkenis/vergelijk", server.cached(cache.PolicyDynamic, server.partyComparison))
-	mux.HandleFunc("GET /partijfocus", server.cached(cache.PolicyDynamic, server.partyFocus))
-	mux.HandleFunc("GET /coalitie", server.cached(cache.PolicyDynamic, server.coalitionAnalysis))
-	mux.HandleFunc("GET /coalitie/moties", server.cached(cache.PolicyDynamic, server.coalitionMotions))
-	mux.HandleFunc("GET /stemwijzer", server.cached(cache.PolicyDynamic, server.votingCompass))
+	mux.HandleFunc("GET /partijgelijkenis", server.cached(cache.PolicyDynamic, Heavy(server.partyLikeness)))
+	mux.HandleFunc("GET /partijgelijkenis/vergelijk", server.cached(cache.PolicyDynamic, Heavy(server.partyComparison)))
+	mux.HandleFunc("GET /partijfocus", server.cached(cache.PolicyDynamic, Heavy(server.partyFocus)))
+	mux.HandleFunc("GET /coalitie", server.cached(cache.PolicyDynamic, Heavy(server.coalitionAnalysis)))
+	mux.HandleFunc("GET /coalitie/moties", server.cached(cache.PolicyDynamic, Heavy(server.coalitionMotions)))
+	mux.HandleFunc("GET /stemwijzer", server.cached(cache.PolicyDynamic, Heavy(server.votingCompass)))
 	mux.HandleFunc("GET /stemwijzer/instellingen", server.cached(cache.PolicyDynamic, server.votingCompassSettings))
 	for _, kind := range analysis.CouncilKinds {
 		index := "/" + kind.Path
 		mux.HandleFunc("GET "+index, server.cached(cache.PolicyDynamic, server.councils(kind)))
 		mux.Handle("GET "+index+"/{$}", http.RedirectHandler(index, http.StatusMovedPermanently))
 		mux.HandleFunc("GET "+index+"/{council}/moties", server.cached(cache.PolicyDynamic, server.councilMotions(kind)))
-		mux.HandleFunc("GET "+index+"/{council}/stemwijzer", server.cached(cache.PolicyDynamic, server.councilCompass(kind)))
+		mux.HandleFunc("GET "+index+"/{council}/stemwijzer", server.cached(cache.PolicyDynamic, Heavy(server.councilCompass(kind))))
 		mux.HandleFunc("GET "+index+"/{council}/stemwijzer/instellingen", server.cached(cache.PolicyDynamic, server.councilCompassSettings(kind)))
 	}
 	mux.HandleFunc("GET /stemwijzer/resultaat/{sessionKey}", server.cached(cache.PolicyImmutable, server.compassResults))
@@ -2032,7 +2033,12 @@ func ceilDiv(numerator int64, denominator int64) int64 {
 }
 
 func writeError(response http.ResponseWriter, err error) {
+	if RequestGaveUp(err) {
+		WriteBusy(response)
+		return
+	}
 	fmt.Println(err)
+	Uncacheable(response)
 	http.Error(response, "internal server error", http.StatusInternalServerError)
 }
 
