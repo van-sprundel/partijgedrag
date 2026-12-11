@@ -110,6 +110,9 @@ func TestDocumentURL(t *testing.T) {
 	if got := DocumentURL("21501", "02", 3196); got != "https://zoek.officielebekendmakingen.nl/kst-21501-02-3196.xml" {
 		t.Errorf("unexpected url: %s", got)
 	}
+	if got := DocumentURL("36688", "(R2205)", 7); got != "https://zoek.officielebekendmakingen.nl/kst-36688-7.xml" {
+		t.Errorf("rijkswet code kept in url: %s", got)
+	}
 	if !strings.HasPrefix(DocumentURL("36045", "", 1), "https://zoek.officielebekendmakingen.nl/") {
 		t.Error("unexpected host")
 	}

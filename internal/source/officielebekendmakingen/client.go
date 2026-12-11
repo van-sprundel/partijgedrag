@@ -29,7 +29,7 @@ func NewClient() *Client {
 // e.g. https://zoek.officielebekendmakingen.nl/kst-36045-299.xml
 // or with a dossier toevoeging https://zoek.officielebekendmakingen.nl/kst-21501-02-3196.xml
 func DocumentURL(dossierNummer string, dossierToevoeging string, volgnummer int) string {
-	if dossierToevoeging != "" {
+	if dossierToevoeging != "" && !strings.HasPrefix(dossierToevoeging, "(") {
 		return fmt.Sprintf("https://zoek.officielebekendmakingen.nl/kst-%s-%s-%d.xml", dossierNummer, dossierToevoeging, volgnummer)
 	}
 	return fmt.Sprintf("https://zoek.officielebekendmakingen.nl/kst-%s-%d.xml", dossierNummer, volgnummer)
