@@ -7,30 +7,32 @@
   </section>
 
   <section class="section">
-    <table>
-      <thead>
-        <tr>
-          <th>{{ if eq .Kind.Kind "province" }}Provincie{{ else if eq .Kind.Kind "water_board" }}Waterschap{{ else }}Gemeente{{ end }}</th>
-          <th class="num">Moties</th>
-          <th class="num">Fracties</th>
-          <th class="num">Laatste stemming</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        {{ range .Councils }}
+    <div class="table-scroll">
+      <table>
+        <thead>
           <tr>
-            <td><a href="/{{ $.Kind.Path }}/{{ .Slug }}/moties"><strong>{{ .Name }}</strong></a></td>
-            <td class="num">{{ .MotionsWithVotes }}</td>
-            <td class="num">{{ .Fracties }}</td>
-            <td class="num muted">{{ if .LastVote }}{{ date .LastVote }}{{ else }}-{{ end }}</td>
-            <td class="num"><a href="/{{ $.Kind.Path }}/{{ .Slug }}/stemwijzer">Stemwijzer →</a></td>
+            <th>{{ if eq .Kind.Kind "province" }}Provincie{{ else if eq .Kind.Kind "water_board" }}Waterschap{{ else }}Gemeente{{ end }}</th>
+            <th class="num">Moties</th>
+            <th class="num">Fracties</th>
+            <th class="num">Laatste stemming</th>
+            <th></th>
           </tr>
-        {{ else }}
-          <tr><td colspan="5" class="muted">{{ .Copy.Empty }}</td></tr>
-        {{ end }}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {{ range .Councils }}
+            <tr>
+              <td><a href="/{{ $.Kind.Path }}/{{ .Slug }}/moties"><strong>{{ .Name }}</strong></a></td>
+              <td class="num">{{ .MotionsWithVotes }}</td>
+              <td class="num">{{ .Fracties }}</td>
+              <td class="num muted">{{ if .LastVote }}{{ date .LastVote }}{{ else }}-{{ end }}</td>
+              <td class="num"><a href="/{{ $.Kind.Path }}/{{ .Slug }}/stemwijzer">Stemwijzer →</a></td>
+            </tr>
+          {{ else }}
+            <tr><td colspan="5" class="muted">{{ .Copy.Empty }}</td></tr>
+          {{ end }}
+        </tbody>
+      </table>
+    </div>
     <p class="muted hint">
       {{ with .Copy.Coverage }}{{ . }} {{ end }}Moties en stemmingen komen van <a href="https://openbesluitvorming.nl" target="_blank" rel="noopener noreferrer">Open Besluitvorming</a>
       en worden elk uur bijgewerkt.

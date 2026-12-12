@@ -58,63 +58,67 @@
 
       <section class="section">
         <h2>Stemgedrag per onderwerp</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Onderwerp</th>
-              <th class="num">Moties</th>
-              <th style="width: 30%;">Voor / tegen</th>
-              <th class="num">Voor</th>
-              <th class="num">Tegen</th>
-            </tr>
-          </thead>
-          <tbody>
-            {{ range .Categories }}
+        <div class="table-scroll">
+          <table>
+            <thead>
               <tr>
-                <td><a class="tag tag-{{ .Kind }}" href="/moties?category={{ .CategoryKey }}">{{ .Name }}</a></td>
-                <td class="num">{{ .MotionsVoted }}</td>
-                <td>
-                  <div class="votebar">
-                    <span class="voor" style="width: {{ share .VotedFor .VotedAgainst }}"></span>
-                    <span class="tegen" style="width: {{ share .VotedAgainst .VotedFor }}"></span>
-                  </div>
-                </td>
-                <td class="num">{{ .VotedFor }}</td>
-                <td class="num">{{ .VotedAgainst }}</td>
+                <th>Onderwerp</th>
+                <th class="num">Moties</th>
+                <th style="width: 30%;">Voor / tegen</th>
+                <th class="num">Voor</th>
+                <th class="num">Tegen</th>
               </tr>
-            {{ else }}
-              <tr><td colspan="5">Geen moties met onderwerp gevonden voor deze selectie.</td></tr>
-            {{ end }}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {{ range .Categories }}
+                <tr>
+                  <td><a class="tag tag-{{ .Kind }}" href="/moties?category={{ .CategoryKey }}">{{ .Name }}</a></td>
+                  <td class="num">{{ .MotionsVoted }}</td>
+                  <td>
+                    <div class="votebar">
+                      <span class="voor" style="width: {{ share .VotedFor .VotedAgainst }}"></span>
+                      <span class="tegen" style="width: {{ share .VotedAgainst .VotedFor }}"></span>
+                    </div>
+                  </td>
+                  <td class="num">{{ .VotedFor }}</td>
+                  <td class="num">{{ .VotedAgainst }}</td>
+                </tr>
+              {{ else }}
+                <tr><td colspan="5">Geen moties met onderwerp gevonden voor deze selectie.</td></tr>
+              {{ end }}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <section class="section">
         <h2>Partijen die het vaakst hetzelfde stemmen</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Partij</th>
-              <th class="num">Gelijkenis</th>
-              <th class="num">Zelfde stem</th>
-              <th class="num">Gedeelde moties</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {{ range $.Likeness }}
+        <div class="table-scroll">
+          <table>
+            <thead>
               <tr>
-                <td>{{ .Party2Name }}</td>
-                <td class="num">{{ printf "%.1f%%" .Similarity }}</td>
-                <td class="num">{{ .SameVotes }}</td>
-                <td class="num">{{ .CommonMotions }}</td>
-                <td class="num"><a href="{{ .CompareURL }}">Verschillen →</a></td>
+                <th>Partij</th>
+                <th class="num">Gelijkenis</th>
+                <th class="num">Zelfde stem</th>
+                <th class="num">Gedeelde moties</th>
+                <th></th>
               </tr>
-            {{ else }}
-              <tr><td colspan="5">Te weinig gedeelde stemmingen met andere partijen.</td></tr>
-            {{ end }}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {{ range $.Likeness }}
+                <tr>
+                  <td>{{ .Party2Name }}</td>
+                  <td class="num">{{ printf "%.1f%%" .Similarity }}</td>
+                  <td class="num">{{ .SameVotes }}</td>
+                  <td class="num">{{ .CommonMotions }}</td>
+                  <td class="num"><a href="{{ .CompareURL }}">Verschillen →</a></td>
+                </tr>
+              {{ else }}
+                <tr><td colspan="5">Te weinig gedeelde stemmingen met andere partijen.</td></tr>
+              {{ end }}
+            </tbody>
+          </table>
+        </div>
       </section>
     {{ end }}
   {{ else }}

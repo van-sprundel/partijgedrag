@@ -63,33 +63,35 @@
     <section class="section">
       <h2>Per onderwerp</h2>
       <p class="lead">Kies een onderwerp om de moties hieronder te filteren.</p>
-      <table>
-        <thead>
-          <tr>
-            <th>Onderwerp</th>
-            <th class="num">Moties</th>
-            <th style="width: 28%;">Eens / oneens</th>
-            <th class="num">Eens</th>
-            <th class="num">Oneens</th>
-          </tr>
-        </thead>
-        <tbody>
-          {{ range .Categories }}
-            <tr {{ if .Selected }}class="row-selected"{{ end }}>
-              <td><a class="tag tag-{{ .Kind }}" href="{{ .URL }}" rel="nofollow">{{ .Name }}</a></td>
-              <td class="num">{{ .CommonMotions }}</td>
-              <td>
-                <div class="agreebar" role="img" aria-label="{{ printf "%.0f" .Agreement }} procent eens">
-                  <span class="eens" style="width: {{ share .SameVotes .DifferentVotes }}"></span>
-                  <span class="oneens" style="width: {{ share .DifferentVotes .SameVotes }}"></span>
-                </div>
-              </td>
-              <td class="num">{{ .SameVotes }}</td>
-              <td class="num">{{ .DifferentVotes }}</td>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Onderwerp</th>
+              <th class="num">Moties</th>
+              <th style="width: 28%;">Eens / oneens</th>
+              <th class="num">Eens</th>
+              <th class="num">Oneens</th>
             </tr>
-          {{ end }}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {{ range .Categories }}
+              <tr {{ if .Selected }}class="row-selected"{{ end }}>
+                <td><a class="tag tag-{{ .Kind }}" href="{{ .URL }}" rel="nofollow">{{ .Name }}</a></td>
+                <td class="num">{{ .CommonMotions }}</td>
+                <td>
+                  <div class="agreebar" role="img" aria-label="{{ printf "%.0f" .Agreement }} procent eens">
+                    <span class="eens" style="width: {{ share .SameVotes .DifferentVotes }}"></span>
+                    <span class="oneens" style="width: {{ share .DifferentVotes .SameVotes }}"></span>
+                  </div>
+                </td>
+                <td class="num">{{ .SameVotes }}</td>
+                <td class="num">{{ .DifferentVotes }}</td>
+              </tr>
+            {{ end }}
+          </tbody>
+        </table>
+      </div>
     </section>
   {{ end }}
 

@@ -22,7 +22,8 @@
           <img width="36" height="31" src="{{ static "logo.png" }}" alt="">
           Partijgedrag
         </a>
-        <nav>
+        <button type="button" class="menu-toggle" hidden aria-controls="main-nav" aria-expanded="false">Menu</button>
+        <nav id="main-nav" aria-label="Hoofdnavigatie">
           <a href="/moties">Moties</a>
           <a href="/stemwijzer/instellingen">Stemwijzer</a>
           <a href="/partijgelijkenis">Partijgelijkenis</a>
@@ -61,14 +62,25 @@
           link.closest(".nav-menu")?.classList.add("current");
         }
       });
+      const toggle = document.querySelector(".menu-toggle");
       const menu = document.querySelector(".nav-menu");
+      toggle.hidden = false;
+      const setExpanded = (expanded) => {
+        toggle.setAttribute("aria-expanded", String(expanded));
+        if (!expanded) menu.open = false;
+      };
+      toggle.addEventListener("click", () => setExpanded(toggle.getAttribute("aria-expanded") !== "true"));
       document.addEventListener("click", (event) => {
         if (menu.open && !menu.contains(event.target)) menu.open = false;
+        if (!event.target.closest(".topbar")) setExpanded(false);
       });
       document.addEventListener("keydown", (event) => {
         if (event.key === "Escape" && menu.open) {
           menu.open = false;
           menu.querySelector("summary").focus();
+        } else if (event.key === "Escape" && toggle.getAttribute("aria-expanded") === "true") {
+          setExpanded(false);
+          toggle.focus();
         }
       });
     </script>

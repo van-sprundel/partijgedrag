@@ -14,30 +14,32 @@
   </section>
 
   <section class="section">
-    <table>
-      <thead>
-        <tr>
-          <th>Motie</th>
-          <th>Datum</th>
-          <th>Partij</th>
-          <th>Coalitie</th>
-          <th class="num">Coalitie voor/tegen</th>
-        </tr>
-      </thead>
-      <tbody>
-        {{ range .Motions }}
+    <div class="table-scroll">
+      <table>
+        <thead>
           <tr>
-            <td><a href="/moties/{{ .MotionKey }}">{{ fallback .Subject .Title .Number .MotionKey }}</a></td>
-            <td class="mono">{{ date .ProposedAt }}</td>
-            <td><span class="position position-{{ .PartyPosition }}">{{ positie .PartyPosition }}</span></td>
-            <td><span class="position position-{{ .CoalitionPosition }}">{{ positie .CoalitionPosition }}</span></td>
-            <td class="num">{{ .CoalitionFor }} / {{ .CoalitionAgainst }}</td>
+            <th>Motie</th>
+            <th>Datum</th>
+            <th>Partij</th>
+            <th>Coalitie</th>
+            <th class="num">Coalitie voor/tegen</th>
           </tr>
-        {{ else }}
-          <tr><td colspan="5">Geen moties gevonden voor deze selectie.</td></tr>
-        {{ end }}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {{ range .Motions }}
+            <tr>
+              <td><a href="/moties/{{ .MotionKey }}">{{ fallback .Subject .Title .Number .MotionKey }}</a></td>
+              <td class="mono">{{ date .ProposedAt }}</td>
+              <td><span class="position position-{{ .PartyPosition }}">{{ positie .PartyPosition }}</span></td>
+              <td><span class="position position-{{ .CoalitionPosition }}">{{ positie .CoalitionPosition }}</span></td>
+              <td class="num">{{ .CoalitionFor }} / {{ .CoalitionAgainst }}</td>
+            </tr>
+          {{ else }}
+            <tr><td colspan="5">Geen moties gevonden voor deze selectie.</td></tr>
+          {{ end }}
+        </tbody>
+      </table>
+    </div>
 
     <nav class="pagination">
       {{ if .ShowPrev }}<a href="{{ .PrevURL }}" rel="nofollow">← Vorige</a>{{ end }}

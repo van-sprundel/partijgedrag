@@ -9,8 +9,13 @@
     </p>
     <div class="intro-controls">
       <form class="quick-search" method="get" action="/moties">
-        <input type="search" name="search" placeholder="Zoek op onderwerp, motie of kamerstuk…" aria-label="Zoek in moties">
-        <button type="submit" class="btn btn-secondary">Zoek moties</button>
+        <input type="search" name="search" placeholder="Onderwerp of kamerstuk…" aria-label="Zoek in moties">
+        <button type="submit" class="btn btn-secondary" aria-label="Zoek moties">
+          <span>Zoek moties</span>
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="8" cy="8" r="6"/><path d="M12.5 12.5 18 18"/>
+          </svg>
+        </button>
       </form>
       <a class="btn" href="/stemwijzer/instellingen">Start de stemwijzer</a>
     </div>
@@ -22,12 +27,18 @@
     </p>
   </section>
 
+  <nav class="analysis-links" aria-label="Stemgedrag onderzoeken">
+    <a href="/partijgelijkenis">Welke partijen stemmen vaak gelijk?</a>
+    <a href="/partijfocus">Hoe stemt mijn partij per onderwerp?</a>
+    <a href="/coalitie">Hoe eensgezind is de coalitie?</a>
+  </nav>
+
   <section class="section" id="compass-history" hidden>
     <div class="section-heading">
       <h2>Uw stemwijzerresultaten</h2>
-      <button type="button" class="link-button" id="compass-history-clear">Wissen</button>
+      <button type="button" class="link-button" id="compass-history-clear">Geschiedenis wissen</button>
     </div>
-    <p class="muted compass-history-note">Alleen bewaard in deze browser, niet op onze server.</p>
+    <p class="muted compass-history-note">Wissen verwijdert de links uit deze browser. De resultaten blijven via hun vaste link beschikbaar.</p>
     <div class="motion-list" id="compass-history-list"></div>
   </section>
 
@@ -42,7 +53,7 @@
           <div>
             <p class="eyebrow"><span class="mono">{{ fallback .Number .MotionKey }}</span> · {{ date .ProposedAt }}</p>
             <a class="motion-title" href="/moties/{{ .MotionKey }}">{{ fallback .Subject .Title .MotionKey }}</a>
-            <p>{{ .Title }}</p>
+            {{ if and .Subject .Title }}<p>{{ .Title }}</p>{{ end }}
           </div>
           <div class="motion-meta">
             <div class="votebar" role="img" aria-label="{{ .VotesFor }} zetels voor, {{ .VotesAgainst }} zetels tegen">
@@ -70,7 +81,7 @@
       if (entries.length === 0) return;
 
       const escapeHTML = (value) => String(value).replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
-      const dateFormat = new Intl.DateTimeFormat("nl-NL", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+      const dateFormat = new Intl.DateTimeFormat("nl-NL", { timeZone: "Europe/Amsterdam", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
       const formatDate = (value) => {
         const date = new Date(value);
         return Number.isNaN(date.getTime()) ? "" : dateFormat.format(date);

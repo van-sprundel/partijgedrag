@@ -26,7 +26,7 @@
 
   <section class="section">
     <h2>Matrix</h2>
-    <div class="matrix-scroll">
+    <div class="matrix-scroll" tabindex="0" role="region" aria-label="Gelijkenis per partij">
       <table class="matrix">
         <thead>
           <tr>
@@ -80,41 +80,43 @@
       <h2>Partijen die het vaakst hetzelfde stemmen</h2>
       <span class="muted">top {{ len .TopRows }} van {{ len .Rows }}</span>
     </div>
-    <table>
-      <thead>
-        <tr>
-          <th>Partij</th>
-          <th>Partij</th>
-          <th class="num">Gelijkenis</th>
-          <th class="num">Zelfde stem</th>
-          <th class="num">Gedeelde moties</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        {{ range .TopRows }}
+    <div class="table-scroll">
+      <table>
+        <thead>
           <tr>
-            <td>
-              <span class="party-label">
-                {{ if index $.Logos .Party1SourceID }}<img class="party-mark" src="/partijen/{{ .Party1SourceID }}/logo" width="24" height="24" alt="" loading="lazy">{{ end }}
-                {{ .Party1Name }}
-              </span>
-            </td>
-            <td>
-              <span class="party-label">
-                {{ if index $.Logos .Party2SourceID }}<img class="party-mark" src="/partijen/{{ .Party2SourceID }}/logo" width="24" height="24" alt="" loading="lazy">{{ end }}
-                {{ .Party2Name }}
-              </span>
-            </td>
-            <td class="num">{{ printf "%.1f%%" .Similarity }}</td>
-            <td class="num">{{ .SameVotes }}</td>
-            <td class="num">{{ .CommonMotions }}</td>
-            <td class="num"><a href="{{ compare $.Matrix .Party1SourceID .Party2SourceID $.Period $.MinCommon }}">Verschillen →</a></td>
+            <th>Partij</th>
+            <th>Partij</th>
+            <th class="num">Gelijkenis</th>
+            <th class="num">Zelfde stem</th>
+            <th class="num">Gedeelde moties</th>
+            <th></th>
           </tr>
-        {{ else }}
-          <tr><td colspan="6">Voor deze selectie zijn er onvoldoende gedeelde stemmingen.</td></tr>
-        {{ end }}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {{ range .TopRows }}
+            <tr>
+              <td>
+                <span class="party-label">
+                  {{ if index $.Logos .Party1SourceID }}<img class="party-mark" src="/partijen/{{ .Party1SourceID }}/logo" width="24" height="24" alt="" loading="lazy">{{ end }}
+                  {{ .Party1Name }}
+                </span>
+              </td>
+              <td>
+                <span class="party-label">
+                  {{ if index $.Logos .Party2SourceID }}<img class="party-mark" src="/partijen/{{ .Party2SourceID }}/logo" width="24" height="24" alt="" loading="lazy">{{ end }}
+                  {{ .Party2Name }}
+                </span>
+              </td>
+              <td class="num">{{ printf "%.1f%%" .Similarity }}</td>
+              <td class="num">{{ .SameVotes }}</td>
+              <td class="num">{{ .CommonMotions }}</td>
+              <td class="num"><a href="{{ compare $.Matrix .Party1SourceID .Party2SourceID $.Period $.MinCommon }}">Verschillen →</a></td>
+            </tr>
+          {{ else }}
+            <tr><td colspan="6">Voor deze selectie zijn er onvoldoende gedeelde stemmingen.</td></tr>
+          {{ end }}
+        </tbody>
+      </table>
+    </div>
   </section>
 {{ end }}
