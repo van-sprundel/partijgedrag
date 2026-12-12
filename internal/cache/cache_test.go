@@ -3,6 +3,7 @@ package cache
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -111,5 +112,37 @@ func TestCacheMiddlewareImmutablePolicy(t *testing.T) {
 	want := "public, max-age=31536000, immutable"
 	if got != want {
 		t.Fatalf("expected Cache-Control %q, got %q", want, got)
+	}
+}
+
+func TestCacheEvictsLeastRecentlyUsed(t *testing.T) {
+	c := New()
+	for i := range maxEntries {
+		c.Set(strconv.Itoa(i), i)
+	}
+	c.Get("0")
+	c.Set("new", 1)
+	c.Set("new", 2)
+	if _, ok := c.Get("1"); ok {
+		t.Error("oldest entry still cached")
+	}
+	if _, ok := c.Get("0"); !ok {
+		t.Error("recently viewed entry was evicted")
+	}
+	if value, _ := c.Get("new"); value != 2 || len(c.items) != maxEntries || c.recent.Len() != maxEntries {
+		t.Fatal("cache update or bound failed")
+	}
+}
+
+func TestCacheExpiryChangesValidators(t *testing.T) {
+	c := New()
+	c.Set("key", 1)
+	before := c.GenerateETag("/")
+	c.expiresAt = time.Now().Add(-time.Second)
+	if c.GenerateETag("/") == before {
+		t.Error("validator survived expiry")
+	}
+	if _, ok := c.Get("key"); ok {
+		t.Error("entry survived expiry")
 	}
 }

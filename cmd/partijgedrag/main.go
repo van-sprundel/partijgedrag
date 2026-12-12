@@ -68,7 +68,10 @@ func run() error {
 		if err := migrate.Run(ctx, database.Pool); err != nil {
 			return fmt.Errorf("migrate on startup: %w", err)
 		}
-		cache.Global().Init(ctx, database.Pool)
+		if err := cache.Global().Refresh(ctx, database.Pool); err != nil {
+			fmt.Fprintf(os.Stderr, "initial cache refresh: %v\n", err)
+		}
+		go cache.Global().Watch(ctx, database.Pool)
 
 		if cfg.SyncInterval > 0 {
 			fmt.Printf("built-in sync scheduler enabled interval=%s (set SYNC_INTERVAL=0 to disable)\n", cfg.SyncInterval)
