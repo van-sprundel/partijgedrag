@@ -1,16 +1,16 @@
 {{ define "title" }}{{ fallback .Motion.Subject .Motion.Title }} - Partijgedrag{{ end }}
 {{ define "share-title" }}{{ fallback .Motion.Subject .Motion.Title }}{{ end }}
-{{ define "description" }}{{ with fallback .Motion.Status }}{{ . }} · {{ end }}{{ if .Motion.VoteCount }}{{ .Motion.VotesFor }} voor, {{ .Motion.VotesAgainst }} tegen{{ else }}nog geen stemuitslag{{ end }}{{ end }}
+{{ define "description" }}{{ with fallback .Motion.Outcome }}{{ . }} · {{ end }}{{ if .Motion.VoteCount }}{{ .Motion.VotesFor }} voor, {{ .Motion.VotesAgainst }} tegen{{ else }}geen stemgegevens{{ end }}{{ end }}
 {{ define "content" }}
   <section class="section">
-    <a class="back-link" href="/moties">← Alle moties</a>
+    <a class="back-link" href="{{ .BasePath }}">← {{ with .Council }}Moties {{ .Short }}{{ else }}Alle moties{{ end }}</a>
     <p class="eyebrow"><span class="mono">{{ fallback .Motion.Number .Motion.SourceID }}</span> · {{ date .Motion.ProposedAt }}{{ if .Motion.ParliamentaryYear }} · {{ .Motion.ParliamentaryYear }}{{ end }}</p>
     <h1 class="reading-title">{{ fallback .Motion.Subject .Motion.Title }}</h1>
-    {{ if .Motion.Title }}<p class="lead">Onderdeel van: {{ .Motion.Title }}</p>{{ end }}
+    {{ if and .Motion.Title .Motion.Subject (ne (fallback .Motion.Title) (fallback .Motion.Subject)) }}<p class="lead">Onderdeel van: {{ .Motion.Title }}</p>{{ end }}
     {{ if .Categories }}
       <div class="tags">
         {{ range .Categories }}
-          <a class="tag tag-{{ .Kind }}" href="/moties?category={{ .CategoryKey }}">{{ .Name }}</a>
+          <a class="tag tag-{{ .Kind }}" href="{{ $.BasePath }}?category={{ .CategoryKey }}">{{ .Name }}</a>
         {{ end }}
       </div>
     {{ end }}
@@ -30,16 +30,16 @@
             </div>
           </dd>
         </div>
-        <div><dt>Status</dt><dd>{{ fallback .Motion.Status "-" }}</dd></div>
+        <div><dt>Status</dt><dd>{{ fallback .Motion.Outcome "-" }}</dd></div>
         <div><dt>Besluiten</dt><dd>{{ .Motion.DecisionCount }}</dd></div>
-        <div><dt>Stemmen</dt><dd>{{ .Motion.VoteCount }}</dd></div>
+        <div><dt>Stemregistraties</dt><dd>{{ .Motion.VoteCount }}</dd></div>
         <div><dt>Laatst bijgewerkt</dt><dd>{{ time .Motion.VotesSyncedAt }}</dd></div>
       </div>
     {{ else }}
       <div class="detail-grid">
-        <div><dt>Status</dt><dd>{{ fallback .Motion.Status "-" }}</dd></div>
+        <div><dt>Status</dt><dd>{{ fallback .Motion.Outcome "-" }}</dd></div>
         <div><dt>Besluiten</dt><dd>{{ .Motion.DecisionCount }}</dd></div>
-        <div><dt>Stemmen</dt><dd>nog geen stemuitslag</dd></div>
+        <div><dt>Stemmen</dt><dd>geen stemgegevens</dd></div>
       </div>
     {{ end }}
   </section>
@@ -70,55 +70,59 @@
 
   <section class="section">
     <h2>Hoe stemden de partijen?</h2>
-    <table>
-      <thead>
-        <tr>
-          <th>Partij</th>
-          <th>Positie</th>
-          <th class="num">Voor</th>
-          <th class="num">Tegen</th>
-          <th class="num">Zetels</th>
-        </tr>
-      </thead>
-      <tbody>
-        {{ range .Positions }}
+    <div class="table-scroll">
+      <table>
+        <thead>
           <tr>
-            <td>{{ .PartyName }}</td>
-            <td><span class="position position-{{ .Position }}">{{ positie .Position }}</span></td>
-            <td class="num">{{ .VotesFor }}</td>
-            <td class="num">{{ .VotesAgainst }}</td>
-            <td class="num">{{ .TotalVotes }}</td>
+            <th>Partij</th>
+            <th>Positie</th>
+            <th class="num">Voor</th>
+            <th class="num">Tegen</th>
+            <th class="num">Zetels</th>
           </tr>
-        {{ else }}
-          <tr><td colspan="5">Nog geen stemuitslag bekend voor deze motie.</td></tr>
-        {{ end }}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {{ range .Positions }}
+            <tr>
+              <td>{{ .PartyName }}</td>
+              <td><span class="position position-{{ .Position }}">{{ positie .Position }}</span></td>
+              <td class="num">{{ .VotesFor }}</td>
+              <td class="num">{{ .VotesAgainst }}</td>
+              <td class="num">{{ .TotalVotes }}</td>
+            </tr>
+          {{ else }}
+            <tr><td colspan="5">Geen stemmen per partij beschikbaar voor deze motie.</td></tr>
+          {{ end }}
+        </tbody>
+      </table>
+    </div>
   </section>
 
   <section class="section">
     <h2>Besluiten</h2>
-    <table>
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Status</th>
-          <th class="num">Stemmen</th>
-          <th>Tekst</th>
-        </tr>
-      </thead>
-      <tbody>
-        {{ range .Decisions }}
+    <div class="table-scroll">
+      <table>
+        <thead>
           <tr>
-            <td>{{ .DecisionType }}</td>
-            <td>{{ .Status }}</td>
-            <td class="num">{{ .VoteCount }}</td>
-            <td>{{ .DecisionText }}</td>
+            <th>Type</th>
+            <th>Status</th>
+            <th class="num">Stemmen</th>
+            <th>Tekst</th>
           </tr>
-        {{ else }}
-          <tr><td colspan="4">Nog geen besluiten bekend.</td></tr>
-        {{ end }}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {{ range .Decisions }}
+            <tr>
+              <td>{{ fallback .DecisionType "–" }}</td>
+              <td>{{ fallback .Status "–" }}</td>
+              <td class="num">{{ .VoteCount }}</td>
+              <td>{{ fallback .DecisionText "–" }}</td>
+            </tr>
+          {{ else }}
+            <tr><td colspan="4">Nog geen besluiten bekend.</td></tr>
+          {{ end }}
+        </tbody>
+      </table>
+    </div>
   </section>
 {{ end }}

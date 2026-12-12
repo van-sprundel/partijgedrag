@@ -205,14 +205,14 @@ func TestSharePreviewMeta(t *testing.T) {
 
 	subject := "Motie van het lid Dijk over het eigen risico & de zorg"
 	status := "Aangenomen"
-	html := render("motion", motionPage{Motion: motion{Subject: &subject, Status: &status, VoteCount: 150, VotesFor: 88, VotesAgainst: 62}})
+	html := render("motion", motionPage{Motion: analysis.Motion{Subject: &subject, Status: &status, VoteCount: 150, VotesFor: 88, VotesAgainst: 62}})
 	expect(html,
 		`<meta property="og:title" content="Motie van het lid Dijk over het eigen risico &amp; de zorg">`,
 		`<meta property="og:description" content="Aangenomen · 88 voor, 62 tegen">`,
 	)
 
-	html = render("motion", motionPage{Motion: motion{Subject: &subject}})
-	expect(html, `<meta property="og:description" content="nog geen stemuitslag">`)
+	html = render("motion", motionPage{Motion: analysis.Motion{Subject: &subject}})
+	expect(html, `<meta property="og:description" content="geen stemgegevens">`)
 
 	html = render("compass_results", compassResultsPage{Results: analysis.CompassResults{
 		Session: analysis.CompassSession{Answers: make([]analysis.CompassAnswer, 24)},
@@ -267,7 +267,7 @@ func TestMotionPageShowsText(t *testing.T) {
 	}
 
 	documentURL := "https://zoek.officielebekendmakingen.nl/kst-36045-299.xml"
-	html := render(motionPage{Motion: motion{
+	html := render(motionPage{Motion: analysis.Motion{
 		BulletPoints: []string{"Constaterende dat de wachttijden oplopen", "Verzoekt de regering om actie te ondernemen"},
 		DocumentURL:  &documentURL,
 	}})
@@ -283,7 +283,7 @@ func TestMotionPageShowsText(t *testing.T) {
 		}
 	}
 
-	if html := render(motionPage{Motion: motion{}}); strings.Contains(html, "Tekst van de motie") {
+	if html := render(motionPage{Motion: analysis.Motion{}}); strings.Contains(html, "Tekst van de motie") {
 		t.Error("motion without text or document url still renders the text section")
 	}
 }

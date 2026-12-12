@@ -45,7 +45,7 @@ func (server Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/party-focus", c.Middleware(cache.PolicyDynamic, heavy(server.getPartyFocus)))
 	mux.HandleFunc("GET /api/voting-compass/motions", c.Middleware(cache.PolicyDynamic, heavy(server.listVotingCompassMotions)))
 	mux.HandleFunc("POST /api/compass-sessions", server.createCompassSession)
-	mux.HandleFunc("GET /api/compass-sessions/{sessionKey}", c.Middleware(cache.PolicyImmutable, server.getCompassSession))
+	mux.HandleFunc("GET /api/compass-sessions/{sessionKey}", c.Middleware(cache.PolicyNoStore, server.getCompassSession))
 	mux.HandleFunc("GET /api/motions", c.Middleware(cache.PolicyDynamic, server.listMotions))
 	mux.HandleFunc("GET /api/motions/{motionKey}/party-positions", c.Middleware(cache.PolicyDynamic, server.getMotionPartyPositions))
 	mux.HandleFunc("GET /api/motions/{motionKey}", c.Middleware(cache.PolicyDynamic, server.getMotion))
@@ -295,6 +295,7 @@ func (server Server) getCoalitionAnalysis(response http.ResponseWriter, request 
 		"summary": map[string]any{
 			"motionsWithCoalitionVotes": coalition.Summary.MotionsWithCoalitionVotes,
 			"clearBlocPosition":         coalition.Summary.ClearBlocPosition,
+			"unanimous":                 coalition.Summary.Unanimous(),
 			"unanimousFor":              coalition.Summary.UnanimousFor,
 			"unanimousAgainst":          coalition.Summary.UnanimousAgainst,
 			"split":                     coalition.Summary.Split,
@@ -416,7 +417,7 @@ func (server Server) listPartyLikeness(response http.ResponseWriter, request *ht
 	rows, err := analysis.LoadPartyLikeness(request.Context(), server.Pool, analysis.PartyLikenessOptions{
 		Jurisdiction: jurisdiction,
 		DateFrom:     dateFrom,
-		DateTo:       dateTo,
+		DateTo:       exclusiveEnd(periodKey, dateTo),
 		MinCommon:    minCommon,
 	})
 	if err != nil {
@@ -489,7 +490,7 @@ func (server Server) getPartyFocus(response http.ResponseWriter, request *http.R
 		Jurisdiction:  jurisdiction,
 		PartySourceID: partySourceID,
 		DateFrom:      dateFrom,
-		DateTo:        dateTo,
+		DateTo:        exclusiveEnd(periodKey, dateTo),
 		MinCommon:     minCommon,
 	})
 	if err != nil {
@@ -748,110 +749,17 @@ func (server Server) listMotions(response http.ResponseWriter, request *http.Req
 		jurisdiction = "nl-tweede-kamer"
 	}
 
-	search := query.Get("search")
-	var searchPtr *string
-	if strings.TrimSpace(search) != "" {
-		searchPtr = &search
-	}
-	withVotes := query.Get("withVotes") == "true"
-	category := query.Get("category")
-
-	rows, err := server.Pool.Query(ctx, `
-		WITH subset AS (
-			SELECT m.motion_key,
-			       m.source_id,
-			       m.number,
-			       m.title,
-			       m.subject,
-			       m.status,
-			       m.kind,
-			       m.parliamentary_year,
-			       m.proposed_at,
-			       m.source_updated_at,
-			       m.source_deleted,
-			       m.votes_synced_at
-			FROM motions m
-			WHERE m.jurisdiction_key = $1
-			  AND m.source_deleted = false
-			  AND (
-			    $2::text IS NULL
-			    OR m.title ILIKE '%' || $2 || '%'
-			    OR m.subject ILIKE '%' || $2 || '%'
-			    OR m.number ILIKE '%' || $2 || '%'
-			  )
-			  AND (
-			    $6::text = ''
-			    OR EXISTS (
-			      SELECT 1
-			      FROM motion_categories mc
-			      WHERE mc.motion_key = m.motion_key
-			        AND mc.category_key = $6
-			    )
-			  )
-			  AND ($5::boolean = false
-			       OR EXISTS (
-			         SELECT 1
-			         FROM votes v
-			         WHERE v.motion_key = m.motion_key
-			           AND v.source_deleted = false
-			       ))
-		),
-		paged AS (
-			SELECT s.*,
-			       count(*) OVER ()::int AS total
-			FROM subset s
-			ORDER BY proposed_at DESC NULLS LAST, source_updated_at DESC NULLS LAST
-			LIMIT $3
-			OFFSET $4
-		)
-		SELECT p.motion_key,
-		       p.source_id,
-		       p.number,
-		       p.title,
-		       p.subject,
-		       p.status,
-		       p.kind,
-		       p.parliamentary_year,
-		       p.proposed_at,
-		       p.source_updated_at,
-		       p.source_deleted,
-		       p.votes_synced_at,
-		       (SELECT count(*)::int
-		          FROM decisions d
-		         WHERE d.motion_key = p.motion_key AND d.source_deleted = false) AS decision_count,
-		       (SELECT count(*)::int
-		          FROM votes v
-		         WHERE v.motion_key = p.motion_key AND v.source_deleted = false) AS vote_count,
-		       (SELECT COALESCE(SUM(CASE WHEN v.person_source_id IS NULL THEN COALESCE(v.party_size, 1) ELSE 1 END), 0)::int
-		          FROM votes v
-		         WHERE v.motion_key = p.motion_key AND v.source_deleted = false AND v.mistake = false AND v.vote_type = 'Voor') AS votes_for,
-		       (SELECT COALESCE(SUM(CASE WHEN v.person_source_id IS NULL THEN COALESCE(v.party_size, 1) ELSE 1 END), 0)::int
-		          FROM votes v
-		         WHERE v.motion_key = p.motion_key AND v.source_deleted = false AND v.mistake = false AND v.vote_type = 'Tegen') AS votes_against,
-		       p.total
-		FROM paged p
-		ORDER BY p.proposed_at DESC NULLS LAST, p.source_updated_at DESC NULLS LAST
-	`, jurisdiction, searchPtr, limit, offset, withVotes, category)
+	rows, total, err := analysis.LoadMotions(ctx, server.Pool, analysis.MotionListOptions{
+		Jurisdiction: jurisdiction, Search: query.Get("search"), WithVotes: query.Get("withVotes") == "true",
+		Category: query.Get("category"), Limit: limit, Offset: offset,
+	})
 	if err != nil {
 		writeError(response, err)
 		return
 	}
-	defer rows.Close()
-
-	motions := []map[string]any{}
-	total := 0
-	for rows.Next() {
-		var motion motionRow
-		if err := motion.scan(rows.Scan); err != nil {
-			writeError(response, err)
-			return
-		}
-		total = motion.Total
-		motions = append(motions, motion.mapValue())
-	}
-	if err := rows.Err(); err != nil {
-		writeError(response, err)
-		return
+	motions := make([]map[string]any, 0, len(rows))
+	for _, motion := range rows {
+		motions = append(motions, motionValue(motion))
 	}
 
 	writeJSON(response, http.StatusOK, map[string]any{
@@ -866,46 +774,7 @@ func (server Server) listMotions(response http.ResponseWriter, request *http.Req
 func (server Server) getMotion(response http.ResponseWriter, request *http.Request) {
 	motionKey := request.PathValue("motionKey")
 
-	var motion motionRow
-	err := server.Pool.QueryRow(request.Context(), `
-		SELECT motion_key,
-		       source_id,
-		       number,
-		       title,
-		       subject,
-		       status,
-		       kind,
-		       parliamentary_year,
-		       proposed_at,
-		       source_updated_at,
-		       source_deleted,
-		       votes_synced_at,
-		       (SELECT count(*)::int FROM decisions d WHERE d.motion_key = motions.motion_key AND d.source_deleted = false) AS decision_count,
-		       (SELECT count(*)::int FROM votes v WHERE v.motion_key = motions.motion_key AND v.source_deleted = false) AS vote_count,
-		       (SELECT COALESCE(SUM(CASE WHEN v.person_source_id IS NULL THEN COALESCE(v.party_size, 1) ELSE 1 END), 0)::int FROM votes v WHERE v.motion_key = motions.motion_key AND v.source_deleted = false AND v.mistake = false AND v.vote_type = 'Voor') AS votes_for,
-		       (SELECT COALESCE(SUM(CASE WHEN v.person_source_id IS NULL THEN COALESCE(v.party_size, 1) ELSE 1 END), 0)::int FROM votes v WHERE v.motion_key = motions.motion_key AND v.source_deleted = false AND v.mistake = false AND v.vote_type = 'Tegen') AS votes_against,
-		       1 AS total
-		FROM motions
-		WHERE motion_key = $1
-	`, motionKey).Scan(
-		&motion.MotionKey,
-		&motion.SourceID,
-		&motion.Number,
-		&motion.Title,
-		&motion.Subject,
-		&motion.Status,
-		&motion.Kind,
-		&motion.ParliamentaryYear,
-		&motion.ProposedAt,
-		&motion.SourceUpdatedAt,
-		&motion.SourceDeleted,
-		&motion.VotesSyncedAt,
-		&motion.DecisionCount,
-		&motion.VoteCount,
-		&motion.VotesFor,
-		&motion.VotesAgainst,
-		&motion.Total,
-	)
+	motion, err := analysis.LoadMotion(request.Context(), server.Pool, motionKey)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			writeJSON(response, http.StatusNotFound, map[string]string{"error": "not_found"})
@@ -946,7 +815,7 @@ func (server Server) getMotion(response http.ResponseWriter, request *http.Reque
 		return
 	}
 
-	value := motion.mapValue()
+	value := motionValue(motion)
 	value["categories"] = categories
 	writeJSON(response, http.StatusOK, value)
 }
@@ -1004,8 +873,6 @@ func (server Server) getMotionPartyPositions(response http.ResponseWriter, reque
 	})
 }
 
-type scanner func(dest ...any) error
-
 type ingestionRunRow struct {
 	ID             int64
 	SourceKey      string
@@ -1040,49 +907,7 @@ func (row ingestionRunRow) mapValue() map[string]any {
 	}
 }
 
-type motionRow struct {
-	MotionKey         string
-	SourceID          string
-	Number            *string
-	Title             *string
-	Subject           *string
-	Status            *string
-	Kind              *string
-	ParliamentaryYear *string
-	ProposedAt        *time.Time
-	SourceUpdatedAt   *time.Time
-	SourceDeleted     bool
-	VotesSyncedAt     *time.Time
-	DecisionCount     int
-	VoteCount         int
-	VotesFor          int
-	VotesAgainst      int
-	Total             int
-}
-
-func (row *motionRow) scan(scan scanner) error {
-	return scan(
-		&row.MotionKey,
-		&row.SourceID,
-		&row.Number,
-		&row.Title,
-		&row.Subject,
-		&row.Status,
-		&row.Kind,
-		&row.ParliamentaryYear,
-		&row.ProposedAt,
-		&row.SourceUpdatedAt,
-		&row.SourceDeleted,
-		&row.VotesSyncedAt,
-		&row.DecisionCount,
-		&row.VoteCount,
-		&row.VotesFor,
-		&row.VotesAgainst,
-		&row.Total,
-	)
-}
-
-func (row motionRow) mapValue() map[string]any {
+func motionValue(row analysis.Motion) map[string]any {
 	return map[string]any{
 		"motionKey":         row.MotionKey,
 		"sourceId":          row.SourceID,
@@ -1090,6 +915,7 @@ func (row motionRow) mapValue() map[string]any {
 		"title":             row.Title,
 		"subject":           row.Subject,
 		"status":            row.Status,
+		"outcome":           row.Outcome(),
 		"kind":              row.Kind,
 		"parliamentaryYear": row.ParliamentaryYear,
 		"proposedAt":        row.ProposedAt,
@@ -1171,11 +997,19 @@ func splitListParam(value string, maxItems int) []string {
 	return items
 }
 
+func exclusiveEnd(period string, end *time.Time) *time.Time {
+	if period == "custom" && end != nil {
+		tomorrow := end.AddDate(0, 0, 1)
+		return &tomorrow
+	}
+	return end
+}
+
 func parseDate(value string) (*time.Time, error) {
 	if value == "" {
 		return nil, nil
 	}
-	parsed, err := time.Parse("2006-01-02", value)
+	parsed, err := time.ParseInLocation(time.DateOnly, value, politics.Amsterdam)
 	if err != nil {
 		return nil, err
 	}

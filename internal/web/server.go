@@ -142,7 +142,7 @@ func (server Server) Register(mux *http.ServeMux) {
 		mux.HandleFunc("GET "+index+"/{council}/stemwijzer", server.cached(cache.PolicyDynamic, Heavy(server.councilCompass(kind))))
 		mux.HandleFunc("GET "+index+"/{council}/stemwijzer/instellingen", server.cached(cache.PolicyDynamic, server.councilCompassSettings(kind)))
 	}
-	mux.HandleFunc("GET /stemwijzer/resultaat/{sessionKey}", server.cached(cache.PolicyImmutable, server.compassResults))
+	mux.HandleFunc("GET /stemwijzer/resultaat/{sessionKey}", server.cached(cache.PolicyNoStore, server.compassResults))
 	// Internal ingestion diagnostics, including the CLI commands to run against
 	// the host. Nothing there is meaningful to a visitor, so it stays in dev.
 	if server.dev {
@@ -206,20 +206,21 @@ func parseTemplate(source fs.FS, name string, dev bool) (*template.Template, err
 	}
 
 	tmpl := template.New(name).Funcs(template.FuncMap{
-		"compare":  compareURL,
-		"date":     dateValue,
-		"dev":      func() bool { return dev },
-		"fallback": fallback,
-		"likeness": likenessValue,
-		"official": officialTextURL,
-		"dictum":   splitDictum,
-		"percent":  percentValue,
-		"positie":  positieLabel,
-		"share":    shareValue,
-		"static":   staticURL(dev),
-		"stelling": stellingValue,
-		"tint":     tintStyle,
-		"time":     timeValue,
+		"maxAnswers": func() int { return analysis.MaxCompassAnswers },
+		"compare":    compareURL,
+		"date":       dateValue,
+		"dev":        func() bool { return dev },
+		"fallback":   fallback,
+		"likeness":   likenessValue,
+		"official":   officialTextURL,
+		"dictum":     splitDictum,
+		"percent":    percentValue,
+		"positie":    positieLabel,
+		"share":      shareValue,
+		"static":     staticURL(dev),
+		"stelling":   stellingValue,
+		"tint":       tintStyle,
+		"time":       timeValue,
 	})
 	if _, err := tmpl.Parse(string(base)); err != nil {
 		return nil, err
@@ -286,7 +287,7 @@ func (server Server) councilMotions(kind analysis.CouncilKind) http.HandlerFunc 
 		if !ok {
 			return
 		}
-		basePath := "/" + kind.Path + "/" + council.Slug() + "/moties"
+		basePath := council.MotionsURL()
 		server.renderMotions(response, request, council.JurisdictionKey, basePath, &council, "/"+kind.Path, councilCopy[kind.Kind].Title)
 	}
 }
@@ -305,7 +306,7 @@ func (server Server) renderMotions(response http.ResponseWriter, request *http.R
 		return
 	}
 
-	motions, total, err := loadMotions(request.Context(), server.Pool, motionListOptions{
+	motions, total, err := analysis.LoadMotions(request.Context(), server.Pool, analysis.MotionListOptions{
 		Jurisdiction: jurisdiction,
 		Search:       search,
 		WithVotes:    withVotes,
@@ -345,7 +346,7 @@ func (server Server) renderMotions(response http.ResponseWriter, request *http.R
 func (server Server) motion(response http.ResponseWriter, request *http.Request) {
 	motionKey := request.PathValue("motionKey")
 
-	motion, err := loadMotion(request.Context(), server.Pool, motionKey)
+	motion, err := analysis.LoadMotion(request.Context(), server.Pool, motionKey)
 	if err == pgx.ErrNoRows {
 		http.NotFound(response, request)
 		return
@@ -370,7 +371,19 @@ func (server Server) motion(response http.ResponseWriter, request *http.Request)
 		return
 	}
 
+	basePath := "/moties"
+	var council *analysis.Council
+	if motion.Jurisdiction != "nl-tweede-kamer" {
+		local, err := analysis.LoadCouncil(request.Context(), server.Pool, motion.Jurisdiction)
+		if err != nil {
+			writeError(response, err)
+			return
+		}
+		council = &local
+		basePath = local.MotionsURL()
+	}
 	server.render(response, "motion", motionPage{
+		BasePath: basePath, Council: council,
 		Motion:     motion,
 		Decisions:  decisions,
 		Positions:  positions,
@@ -958,154 +971,6 @@ func loadIngestionRuns(ctx context.Context, pool *pgxpool.Pool, limit int) ([]in
 	return runs, rows.Err()
 }
 
-func loadMotions(ctx context.Context, pool *pgxpool.Pool, options motionListOptions) ([]motion, int, error) {
-	var search *string
-	if options.Search != "" {
-		search = &options.Search
-	}
-
-	rows, err := pool.Query(ctx, `
-		WITH subset AS (
-			SELECT m.motion_key,
-			       m.source_id,
-			       m.number,
-			       m.title,
-			       m.subject,
-			       m.status,
-			       m.kind,
-			       m.parliamentary_year,
-			       m.proposed_at,
-			       m.source_updated_at,
-			       m.source_deleted,
-			       m.votes_synced_at
-			FROM motions m
-			WHERE m.jurisdiction_key = $1
-			  AND m.source_deleted = false
-			  AND (
-			    $2::text IS NULL
-			    OR m.title ILIKE '%' || $2 || '%'
-			    OR m.subject ILIKE '%' || $2 || '%'
-			    OR m.number ILIKE '%' || $2 || '%'
-			  )
-			  AND (
-			    $6::text = ''
-			    OR EXISTS (
-			      SELECT 1
-			      FROM motion_categories mc
-			      WHERE mc.motion_key = m.motion_key
-			        AND mc.category_key = $6
-			    )
-			  )
-			  AND ($5::boolean = false
-			       OR EXISTS (
-			         SELECT 1
-			         FROM votes v
-			         WHERE v.motion_key = m.motion_key
-			           AND v.source_deleted = false
-			       ))
-		),
-		paged AS (
-			SELECT s.*,
-			       count(*) OVER ()::int AS total
-			FROM subset s
-			ORDER BY proposed_at DESC NULLS LAST, source_updated_at DESC NULLS LAST
-			LIMIT $3
-			OFFSET $4
-		)
-		SELECT p.motion_key,
-		       p.source_id,
-		       p.number,
-		       p.title,
-		       p.subject,
-		       p.status,
-		       p.kind,
-		       p.parliamentary_year,
-		       p.proposed_at,
-		       p.source_updated_at,
-		       p.source_deleted,
-		       p.votes_synced_at,
-		       (SELECT count(*)::int
-		          FROM decisions d
-		         WHERE d.motion_key = p.motion_key AND d.source_deleted = false) AS decision_count,
-		       (SELECT count(*)::int
-		          FROM votes v
-		         WHERE v.motion_key = p.motion_key AND v.source_deleted = false) AS vote_count,
-		       (SELECT COALESCE(SUM(CASE WHEN v.person_source_id IS NULL THEN COALESCE(v.party_size, 1) ELSE 1 END), 0)::int
-		          FROM votes v
-		         WHERE v.motion_key = p.motion_key AND v.source_deleted = false AND v.mistake = false AND v.vote_type = 'Voor') AS votes_for,
-		       (SELECT COALESCE(SUM(CASE WHEN v.person_source_id IS NULL THEN COALESCE(v.party_size, 1) ELSE 1 END), 0)::int
-		          FROM votes v
-		         WHERE v.motion_key = p.motion_key AND v.source_deleted = false AND v.mistake = false AND v.vote_type = 'Tegen') AS votes_against,
-		       p.total
-		FROM paged p
-		ORDER BY p.proposed_at DESC NULLS LAST, p.source_updated_at DESC NULLS LAST
-	`, options.Jurisdiction, search, options.Limit, options.Offset, options.WithVotes, options.Category)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer rows.Close()
-
-	motions := []motion{}
-	total := 0
-	for rows.Next() {
-		var row motion
-		if err := scanMotion(rows.Scan, &row); err != nil {
-			return nil, 0, err
-		}
-		total = row.Total
-		motions = append(motions, row)
-	}
-	return motions, total, rows.Err()
-}
-
-func loadMotion(ctx context.Context, pool *pgxpool.Pool, motionKey string) (motion, error) {
-	var motion motion
-	err := pool.QueryRow(ctx, `
-		SELECT motion_key,
-		       source_id,
-		       number,
-		       title,
-		       subject,
-		       status,
-		       kind,
-		       parliamentary_year,
-		       proposed_at,
-		       source_updated_at,
-		       source_deleted,
-		       votes_synced_at,
-		       bullet_points,
-		       document_url,
-		       (SELECT count(*)::int FROM decisions d WHERE d.motion_key = motions.motion_key AND d.source_deleted = false) AS decision_count,
-		       (SELECT count(*)::int FROM votes v WHERE v.motion_key = motions.motion_key AND v.source_deleted = false) AS vote_count,
-		       (SELECT COALESCE(SUM(CASE WHEN v.person_source_id IS NULL THEN COALESCE(v.party_size, 1) ELSE 1 END), 0)::int FROM votes v WHERE v.motion_key = motions.motion_key AND v.source_deleted = false AND v.mistake = false AND v.vote_type = 'Voor') AS votes_for,
-		       (SELECT COALESCE(SUM(CASE WHEN v.person_source_id IS NULL THEN COALESCE(v.party_size, 1) ELSE 1 END), 0)::int FROM votes v WHERE v.motion_key = motions.motion_key AND v.source_deleted = false AND v.mistake = false AND v.vote_type = 'Tegen') AS votes_against,
-		       1 AS total
-		FROM motions
-		WHERE motion_key = $1
-	`, motionKey).Scan(
-		&motion.MotionKey,
-		&motion.SourceID,
-		&motion.Number,
-		&motion.Title,
-		&motion.Subject,
-		&motion.Status,
-		&motion.Kind,
-		&motion.ParliamentaryYear,
-		&motion.ProposedAt,
-		&motion.SourceUpdatedAt,
-		&motion.SourceDeleted,
-		&motion.VotesSyncedAt,
-		&motion.BulletPoints,
-		&motion.DocumentURL,
-		&motion.DecisionCount,
-		&motion.VoteCount,
-		&motion.VotesFor,
-		&motion.VotesAgainst,
-		&motion.Total,
-	)
-	return motion, err
-}
-
 func loadDecisions(ctx context.Context, pool *pgxpool.Pool, motionKey string) ([]decision, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT d.decision_key,
@@ -1253,30 +1118,6 @@ func loadMotionCategories(ctx context.Context, pool *pgxpool.Pool, motionKey str
 	return categories, rows.Err()
 }
 
-type scanner func(dest ...any) error
-
-func scanMotion(scan scanner, motion *motion) error {
-	return scan(
-		&motion.MotionKey,
-		&motion.SourceID,
-		&motion.Number,
-		&motion.Title,
-		&motion.Subject,
-		&motion.Status,
-		&motion.Kind,
-		&motion.ParliamentaryYear,
-		&motion.ProposedAt,
-		&motion.SourceUpdatedAt,
-		&motion.SourceDeleted,
-		&motion.VotesSyncedAt,
-		&motion.DecisionCount,
-		&motion.VoteCount,
-		&motion.VotesFor,
-		&motion.VotesAgainst,
-		&motion.Total,
-	)
-}
-
 type homePage struct {
 	Summary status.SiteStats
 	Recent  []votedMotion
@@ -1303,7 +1144,7 @@ type motionsPage struct {
 	Council    *analysis.Council
 	BackURL    string
 	BackLabel  string
-	Motions    []motion
+	Motions    []analysis.Motion
 	Total      int
 	Limit      int
 	Offset     int
@@ -1316,7 +1157,9 @@ type motionsPage struct {
 }
 
 type motionPage struct {
-	Motion     motion
+	BasePath   string
+	Council    *analysis.Council
+	Motion     analysis.Motion
 	Decisions  []decision
 	Positions  []partyPosition
 	Categories []motionCategory
@@ -1531,37 +1374,6 @@ type ingestionRun struct {
 	RecordsSeen    int
 	RecordsChanged int
 	StartedAt      time.Time
-}
-
-type motionListOptions struct {
-	Jurisdiction string
-	Search       string
-	WithVotes    bool
-	Category     string
-	Limit        int
-	Offset       int
-}
-
-type motion struct {
-	MotionKey         string
-	SourceID          string
-	Number            *string
-	Title             *string
-	Subject           *string
-	Status            *string
-	Kind              *string
-	ParliamentaryYear *string
-	ProposedAt        *time.Time
-	SourceUpdatedAt   *time.Time
-	SourceDeleted     bool
-	VotesSyncedAt     *time.Time
-	BulletPoints      []string
-	DocumentURL       *string
-	DecisionCount     int
-	VoteCount         int
-	VotesFor          int
-	VotesAgainst      int
-	Total             int
 }
 
 type decision struct {
@@ -1927,7 +1739,7 @@ func dateValue(value *time.Time) string {
 	if value == nil {
 		return ""
 	}
-	return value.Format("2006-01-02")
+	return value.In(politics.Amsterdam).Format(time.DateOnly)
 }
 
 func timeValue(value any) string {
@@ -1935,12 +1747,12 @@ func timeValue(value any) string {
 	case nil:
 		return ""
 	case time.Time:
-		return typed.Format("2006-01-02 15:04")
+		return typed.In(politics.Amsterdam).Format("2006-01-02 15:04")
 	case *time.Time:
 		if typed == nil {
 			return ""
 		}
-		return typed.Format("2006-01-02 15:04")
+		return typed.In(politics.Amsterdam).Format("2006-01-02 15:04")
 	default:
 		return fmt.Sprint(value)
 	}
