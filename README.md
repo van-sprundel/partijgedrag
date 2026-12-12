@@ -79,6 +79,10 @@ just dev       # start the database, apply migrations, serve web + API
 
 The server runs on `http://localhost:3001`. Configuration is read from environment variables; see `.env.example` for the defaults.
 
+### Testing
+
+Run `go test ./...` for unit tests. To include voting and page integration tests, set `TEST_DATABASE_URL` to a PostgreSQL test database where the role can create schemas.
+
 ### Loading data
 
 The database starts empty. Fetch parties, motions, and votes from the Tweede Kamer open data API, and categorize motions, with:
