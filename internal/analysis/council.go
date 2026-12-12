@@ -8,6 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"partijgedrag/internal/politics"
 )
 
 // CouncilKind is a kind of elected body below the Kamer: gemeenteraad,
@@ -24,7 +26,7 @@ type CouncilKind struct {
 // Provinciale Staten and the waterschappen were elected on 15 March 2023 and
 // installed on 30 March. Move this to the new installation date once the
 // March 2027 elections have been held.
-var nationalTermStart = time.Date(2023, time.March, 30, 0, 0, 0, 0, time.UTC)
+var nationalTermStart = time.Date(2023, time.March, 30, 0, 0, 0, 0, politics.Amsterdam)
 
 var (
 	Municipality = CouncilKind{Kind: "municipality", Path: "gemeente", KeyPrefix: "nl-gemeente-"}
@@ -58,6 +60,10 @@ func (council Council) Slug() string {
 // URL is where the council's stemwijzer lives.
 func (council Council) URL() string {
 	return "/" + council.Kind.Path + "/" + council.Slug() + "/stemwijzer"
+}
+
+func (council Council) MotionsURL() string {
+	return "/" + council.Kind.Path + "/" + council.Slug() + "/moties"
 }
 
 // Body names who voted: "de gemeenteraad van Utrecht".
@@ -187,7 +193,7 @@ func LoadCouncil(ctx context.Context, pool *pgxpool.Pool, jurisdiction string) (
 	}
 
 	rows, err := pool.Query(ctx, `
-		SELECT active_from::timestamptz, COALESCE(seats, 0)
+		SELECT active_from, COALESCE(seats, 0)
 		FROM parties
 		WHERE jurisdiction_key = $1 AND source_deleted = false
 		  AND active_to IS NULL AND active_from IS NOT NULL
@@ -197,7 +203,9 @@ func LoadCouncil(ctx context.Context, pool *pgxpool.Pool, jurisdiction string) (
 	}
 	parties, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (councilParty, error) {
 		var party councilParty
-		return party, row.Scan(&party.from, &party.seats)
+		err := row.Scan(&party.from, &party.seats)
+		party.from = politics.Midnight(party.from)
+		return party, err
 	})
 	if err != nil {
 		return council, err

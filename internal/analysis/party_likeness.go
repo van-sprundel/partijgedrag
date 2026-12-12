@@ -62,15 +62,15 @@ func LoadParties(ctx context.Context, pool *pgxpool.Pool, options PartyListOptio
 		       COALESCE(short_name, name, source_id) AS short_name,
 		       name,
 		       seats,
-		       active_from::timestamptz,
-		       active_to::timestamptz
+		       active_from,
+		       active_to
 		FROM parties
 		WHERE jurisdiction_key = $1
 		  AND source_deleted = false
 		  AND appointed = false
-		  AND ($2::boolean = false OR active_to IS NULL OR active_to >= CURRENT_DATE)
-		  AND ($3::timestamptz IS NULL OR active_to IS NULL OR active_to >= $3)
-		  AND ($4::timestamptz IS NULL OR active_from IS NULL OR active_from < $4)
+		  AND ($2::boolean = false OR active_to IS NULL OR active_to >= (now() AT TIME ZONE 'Europe/Amsterdam')::date)
+		  AND ($3::timestamptz IS NULL OR active_to IS NULL OR active_to >= ($3 AT TIME ZONE 'Europe/Amsterdam')::date)
+		  AND ($4::timestamptz IS NULL OR active_from IS NULL OR active_from < ($4 AT TIME ZONE 'Europe/Amsterdam')::date)
 		ORDER BY active_to IS NOT NULL, lower(COALESCE(short_name, name, source_id))
 	`, jurisdiction, options.ActiveOnly, options.ActiveFrom, options.ActiveTo)
 	if err != nil {
@@ -150,33 +150,15 @@ func LoadPartyLikeness(ctx context.Context, pool *pgxpool.Pool, options PartyLik
 	}
 
 	rows, err := pool.Query(ctx, `
-		WITH party_positions AS (
-			SELECT v.motion_key,
-			       v.party_source_id,
-			       SUM(CASE WHEN v.vote_type = 'Voor' THEN 1 ELSE 0 END)::int AS votes_for,
-			       SUM(CASE WHEN v.vote_type = 'Tegen' THEN 1 ELSE 0 END)::int AS votes_against
+		WITH classified AS (
+			SELECT v.motion_key, v.party_source_id, `+partyPosition+` AS position
 			FROM votes v
 			JOIN motions m ON m.motion_key = v.motion_key
-			WHERE m.jurisdiction_key = $1
-			  AND m.source_deleted = false
-			  AND v.source_deleted = false
-			  AND v.mistake = false
-			  AND v.party_source_id IS NOT NULL
-			  AND v.vote_type IN ('Voor', 'Tegen')
+			WHERE m.jurisdiction_key = $1 AND m.source_deleted = false
+			  AND `+validPartyVote+`
 			  AND ($2::timestamptz IS NULL OR m.proposed_at >= $2)
-			  AND ($3::timestamptz IS NULL OR m.proposed_at <= $3)
-			GROUP BY v.motion_key, v.party_source_id
-		),
-		classified AS (
-			SELECT motion_key,
-			       party_source_id,
-			       CASE
-			         WHEN votes_for > votes_against THEN 'FOR'
-			         WHEN votes_against > votes_for THEN 'AGAINST'
-			         ELSE 'NEUTRAL'
-			       END AS position
-			FROM party_positions
-			WHERE votes_for <> votes_against
+			  AND ($3::timestamptz IS NULL OR m.proposed_at < $3)
+			GROUP BY v.motion_key, v.party_source_id`+clearPosition+`
 		),
 		pair_stats AS (
 			SELECT p1.party_source_id AS party1_source_id,

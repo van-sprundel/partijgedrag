@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"partijgedrag/internal/cache"
+	"partijgedrag/internal/politics"
 )
 
 type CabinetPeriod struct {
@@ -33,8 +34,8 @@ func LoadCabinetPeriods(ctx context.Context, pool *pgxpool.Pool, jurisdiction st
 		SELECT period_key,
 		       jurisdiction_key,
 		       name,
-		       started_on::timestamptz,
-		       ended_on::timestamptz,
+		       started_on,
+		       ended_on,
 		       parties
 		FROM cabinet_periods
 		WHERE jurisdiction_key = $1
@@ -51,7 +52,7 @@ func LoadCabinetPeriods(ctx context.Context, pool *pgxpool.Pool, jurisdiction st
 		if err := rows.Scan(&period.PeriodKey, &period.Jurisdiction, &period.Name, &period.StartedOn, &period.EndedOn, &period.Parties); err != nil {
 			return nil, err
 		}
-		periods = append(periods, period)
+		periods = append(periods, period.localDates())
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -80,14 +81,23 @@ func LoadCabinetPeriod(ctx context.Context, pool *pgxpool.Pool, jurisdiction str
 		SELECT period_key,
 		       jurisdiction_key,
 		       name,
-		       started_on::timestamptz,
-		       ended_on::timestamptz,
+		       started_on,
+		       ended_on,
 		       parties
 		FROM cabinet_periods
 		WHERE jurisdiction_key = $1
 		  AND period_key = $2
 	`, jurisdiction, periodKey).Scan(&period.PeriodKey, &period.Jurisdiction, &period.Name, &period.StartedOn, &period.EndedOn, &period.Parties)
-	return period, err
+	return period.localDates(), err
+}
+
+func (period CabinetPeriod) localDates() CabinetPeriod {
+	period.StartedOn = politics.Midnight(period.StartedOn)
+	if period.EndedOn != nil {
+		end := politics.Midnight(*period.EndedOn)
+		period.EndedOn = &end
+	}
+	return period
 }
 
 func IsNotFound(err error) bool {

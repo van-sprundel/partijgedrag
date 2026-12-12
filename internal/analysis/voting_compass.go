@@ -74,9 +74,14 @@ func LoadVotingCompassMotions(ctx context.Context, pool *pgxpool.Pool, options V
 		partySourceIDs = []string{}
 	}
 
-	cacheKey := fmt.Sprintf("analysis:voting_compass_motions:%s:%s:%s:%d:%d:%v:%v:%v", jurisdiction, formatOptTime(options.DateFrom), formatOptTime(options.DateTo), limit, minParties, excludeKeys, categoryKeys, partySourceIDs)
-	if cached, ok := cache.Global().Get(cacheKey); ok {
-		return copyVotingCompassMotions(cached.([]VotingCompassMotion)), nil
+	// Only cache reusable first pages. Each continuation has a different,
+	// potentially large list of already seen motions.
+	cacheKey := ""
+	if len(excludeKeys) == 0 && len(categoryKeys) == 0 && len(partySourceIDs) == 0 {
+		cacheKey = fmt.Sprintf("analysis:voting_compass_motions:%s:%s:%s:%d:%d", jurisdiction, formatOptTime(options.DateFrom), formatOptTime(options.DateTo), limit, minParties)
+		if cached, ok := cache.Global().Get(cacheKey); ok {
+			return copyVotingCompassMotions(cached.([]VotingCompassMotion)), nil
+		}
 	}
 
 	rows, err := pool.Query(ctx, `
@@ -137,92 +142,33 @@ func LoadVotingCompassMotions(ctx context.Context, pool *pgxpool.Pool, options V
 			      WHERE mc.motion_key = m.motion_key
 			        AND mc.category_key = ANY($7)
 			  ))
-			  AND (cardinality($8::text[]) < 2 OR (
-			      SELECT COUNT(DISTINCT v.vote_type)
-			      FROM votes v
-			      WHERE v.motion_key = m.motion_key
-			        AND v.party_source_id = ANY($8)
-			        AND v.vote_type IN ('Voor', 'Tegen')
-			        AND v.source_deleted = false
-			        AND v.mistake = false
-			  ) > 1)
-			  -- Enough parties with a clear position, checked before the LIMIT:
-			  -- the newest motions are often not voted on yet and would
-			  -- otherwise fill the pool and starve the result.
-			  AND (
-			      SELECT COUNT(*) FROM (
-			          SELECT 1
-			          FROM votes v
-			          WHERE v.motion_key = m.motion_key
-			            AND v.vote_type IN ('Voor', 'Tegen')
-			            AND v.source_deleted = false
-			            AND v.mistake = false
-			            AND NOT EXISTS (
-			                SELECT 1 FROM parties ap
-			                WHERE ap.source_key = v.source_key
-			                  AND ap.source_id = v.party_source_id
-			                  AND ap.appointed
-			            )
-			          GROUP BY v.party_source_id
-			          HAVING SUM(CASE WHEN v.vote_type = 'Voor' THEN 1 ELSE 0 END)
-			              <> SUM(CASE WHEN v.vote_type = 'Tegen' THEN 1 ELSE 0 END)
-			      ) AS clear_parties
-			  ) >= $4
+			  -- Check before LIMIT so undecided motions cannot fill the pool.
+			  -- A dissenting member alone is not a disagreement between parties.
+			  AND (SELECT COUNT(*) >= $4 AND (
+			           cardinality($8::text[]) < 2 OR
+			           COUNT(DISTINCT pos.position) FILTER (WHERE pos.party_source_id = ANY($8)) > 1)
+			       FROM (`+compassPositions+`) pos)
 			ORDER BY m.proposed_at DESC NULLS LAST, m.motion_key
 			LIMIT $5 * 5
 		),
-		party_positions AS (
-			SELECT v.motion_key,
-			       v.party_source_id,
-			       COALESCE(p.short_name, v.party_name, v.actor_name, v.party_source_id, 'unknown') AS party_name,
-			       CASE
-			         WHEN SUM(CASE WHEN v.vote_type = 'Voor' THEN 1 ELSE 0 END) > SUM(CASE WHEN v.vote_type = 'Tegen' THEN 1 ELSE 0 END) THEN 'FOR'
-			         WHEN SUM(CASE WHEN v.vote_type = 'Tegen' THEN 1 ELSE 0 END) > SUM(CASE WHEN v.vote_type = 'Voor' THEN 1 ELSE 0 END) THEN 'AGAINST'
-			         ELSE 'NEUTRAL'
-			       END AS position
-			FROM votes v
-			JOIN candidates c ON c.motion_key = v.motion_key
-			LEFT JOIN parties p ON p.source_key = v.source_key
-			                   AND p.source_id = v.party_source_id
-			WHERE v.source_deleted = false
-			  AND v.mistake = false
-			  AND v.vote_type IN ('Voor', 'Tegen')
-			  -- Geborgde zetels are appointed: nobody can vote for them.
-			  AND p.appointed IS NOT TRUE
-			GROUP BY v.motion_key,
-			         v.party_source_id,
-			         COALESCE(p.short_name, v.party_name, v.actor_name, v.party_source_id, 'unknown')
-			HAVING SUM(CASE WHEN v.vote_type = 'Voor' THEN 1 ELSE 0 END) <> SUM(CASE WHEN v.vote_type = 'Tegen' THEN 1 ELSE 0 END)
-		),
 		eligible_motions AS (
-			SELECT c.motion_key,
-			       c.number,
-			       c.title,
-			       c.subject,
-			       c.proposed_at,
-			       c.bullet_points,
-			       c.document_url,
-			       c.long_ask
-			FROM candidates c
-			JOIN party_positions pp ON pp.motion_key = c.motion_key
-			GROUP BY c.motion_key, c.number, c.title, c.subject, c.proposed_at, c.bullet_points, c.document_url, c.long_ask
-			HAVING COUNT(*) >= $4
-			ORDER BY c.long_ask, c.proposed_at DESC NULLS LAST, c.motion_key
+			SELECT * FROM candidates
+			ORDER BY long_ask, proposed_at DESC NULLS LAST, motion_key
 			LIMIT $5
 		)
-		SELECT em.motion_key,
-		       em.number,
-		       em.title,
-		       em.subject,
-		       em.proposed_at,
-		       em.bullet_points,
-		       em.document_url,
+		SELECT m.motion_key,
+		       m.number,
+		       m.title,
+		       m.subject,
+		       m.proposed_at,
+		       m.bullet_points,
+		       m.document_url,
 		       pp.party_source_id,
 		       pp.party_name,
 		       pp.position
-		FROM eligible_motions em
-		JOIN party_positions pp ON pp.motion_key = em.motion_key
-		ORDER BY em.long_ask, em.proposed_at DESC NULLS LAST, em.motion_key, pp.party_name
+		FROM eligible_motions m
+		CROSS JOIN LATERAL (`+compassPositions+`) pp
+		ORDER BY m.long_ask, m.proposed_at DESC NULLS LAST, m.motion_key, pp.party_name
 	`, jurisdiction, options.DateFrom, options.DateTo, minParties, limit, excludeKeys, categoryKeys, partySourceIDs, longAskChars, AskBulletPattern)
 	if err != nil {
 		return nil, err
@@ -261,7 +207,9 @@ func LoadVotingCompassMotions(ctx context.Context, pool *pgxpool.Pool, options V
 		return nil, err
 	}
 
-	cache.Global().Set(cacheKey, copyVotingCompassMotions(motions))
+	if cacheKey != "" {
+		cache.Global().Set(cacheKey, copyVotingCompassMotions(motions))
+	}
 	return motions, nil
 }
 

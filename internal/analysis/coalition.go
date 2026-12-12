@@ -19,6 +19,10 @@ type CoalitionSummary struct {
 	Split                     int
 }
 
+func (summary CoalitionSummary) Unanimous() int {
+	return summary.UnanimousFor + summary.UnanimousAgainst
+}
+
 type CoalitionPartyAlignment struct {
 	PartySourceID    *string
 	PartyName        string
@@ -296,27 +300,16 @@ func coalitionPositionSQL() string {
 		WITH party_positions AS (
 			SELECT v.motion_key,
 			       v.party_source_id,
-			       COALESCE(p.short_name, v.party_name, v.actor_name, v.party_source_id, 'unknown') AS party_name,
-			       CASE
-			         WHEN SUM(CASE WHEN v.vote_type = 'Voor' THEN 1 ELSE 0 END) > SUM(CASE WHEN v.vote_type = 'Tegen' THEN 1 ELSE 0 END) THEN 'FOR'
-			         WHEN SUM(CASE WHEN v.vote_type = 'Tegen' THEN 1 ELSE 0 END) > SUM(CASE WHEN v.vote_type = 'Voor' THEN 1 ELSE 0 END) THEN 'AGAINST'
-			         ELSE 'NEUTRAL'
-			       END AS position
+			       COALESCE(MAX(p.short_name), MAX(v.party_name), MAX(v.actor_name), v.party_source_id) AS party_name,
+			       ` + partyPosition + ` AS position
 			FROM votes v
 			JOIN motions m ON m.motion_key = v.motion_key
-			LEFT JOIN parties p ON p.source_key = v.source_key
-			                   AND p.source_id = v.party_source_id
-			WHERE m.jurisdiction_key = $1
-			  AND m.source_deleted = false
+			LEFT JOIN parties p ON p.source_key = v.source_key AND p.source_id = v.party_source_id
+			WHERE m.jurisdiction_key = $1 AND m.source_deleted = false
 			  AND m.proposed_at >= $2
 			  AND ($3::timestamptz IS NULL OR m.proposed_at < $3)
-			  AND v.source_deleted = false
-			  AND v.mistake = false
-			  AND v.vote_type IN ('Voor', 'Tegen')
-			GROUP BY v.motion_key,
-			         v.party_source_id,
-			         COALESCE(p.short_name, v.party_name, v.actor_name, v.party_source_id, 'unknown')
-			HAVING SUM(CASE WHEN v.vote_type = 'Voor' THEN 1 ELSE 0 END) <> SUM(CASE WHEN v.vote_type = 'Tegen' THEN 1 ELSE 0 END)
+			  AND ` + validPartyVote + `
+			GROUP BY v.motion_key, v.party_source_id` + clearPosition + `
 		),
 		coalition_by_motion AS (
 			SELECT motion_key,

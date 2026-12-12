@@ -67,8 +67,8 @@ func LoadPartyFocus(ctx context.Context, pool *pgxpool.Pool, options PartyFocusO
 		       COALESCE(short_name, name, source_id) AS short_name,
 		       name,
 		       seats,
-		       active_from::timestamptz,
-		       active_to::timestamptz
+		       active_from,
+		       active_to
 		FROM parties
 		WHERE jurisdiction_key = $1
 		  AND source_id = $2
@@ -114,22 +114,14 @@ func loadPartyLikenessForParty(ctx context.Context, pool *pgxpool.Pool, jurisdic
 		WITH party_positions AS (
 			SELECT v.motion_key,
 			       v.party_source_id,
-			       CASE WHEN SUM(CASE WHEN v.vote_type = 'Voor' THEN 1 ELSE 0 END)
-			                 > SUM(CASE WHEN v.vote_type = 'Tegen' THEN 1 ELSE 0 END)
-			            THEN 'FOR' ELSE 'AGAINST' END AS position
+			       `+partyPosition+` AS position
 			FROM votes v
 			JOIN motions m ON m.motion_key = v.motion_key
-			WHERE m.jurisdiction_key = $1
-			  AND m.source_deleted = false
-			  AND v.source_deleted = false
-			  AND v.mistake = false
-			  AND v.party_source_id IS NOT NULL
-			  AND v.vote_type IN ('Voor', 'Tegen')
+			WHERE m.jurisdiction_key = $1 AND m.source_deleted = false
+			  AND `+validPartyVote+`
 			  AND ($3::timestamptz IS NULL OR m.proposed_at >= $3)
-			  AND ($4::timestamptz IS NULL OR m.proposed_at <= $4)
-			GROUP BY v.motion_key, v.party_source_id
-			HAVING SUM(CASE WHEN v.vote_type = 'Voor' THEN 1 ELSE 0 END)
-			    <> SUM(CASE WHEN v.vote_type = 'Tegen' THEN 1 ELSE 0 END)
+			  AND ($4::timestamptz IS NULL OR m.proposed_at < $4)
+			GROUP BY v.motion_key, v.party_source_id`+clearPosition+`
 		)
 		SELECT $2::text AS party1_source_id,
 		       COALESCE(party1.short_name, $2::text) AS party1_name,
@@ -171,24 +163,15 @@ func loadPartyLikenessForParty(ctx context.Context, pool *pgxpool.Pool, jurisdic
 // partyPositionsCTE classifies each motion the party cast a clear (non-tied)
 // Voor/Tegen majority on, within the jurisdiction and optional date range.
 const partyPositionsCTE = `
-	SELECT v.motion_key,
-	       CASE
-	         WHEN SUM(CASE WHEN v.vote_type = 'Voor' THEN 1 ELSE 0 END) > SUM(CASE WHEN v.vote_type = 'Tegen' THEN 1 ELSE 0 END) THEN 'FOR'
-	         ELSE 'AGAINST'
-	       END AS position
+	SELECT v.motion_key, ` + partyPosition + ` AS position
 	FROM votes v
 	JOIN motions m ON m.motion_key = v.motion_key
-	WHERE m.jurisdiction_key = $1
-	  AND m.source_deleted = false
-	  AND v.source_deleted = false
-	  AND v.mistake = false
+	WHERE m.jurisdiction_key = $1 AND m.source_deleted = false
+	  AND ` + validPartyVote + `
 	  AND v.party_source_id = $2
-	  AND v.vote_type IN ('Voor', 'Tegen')
 	  AND ($3::timestamptz IS NULL OR m.proposed_at >= $3)
-	  AND ($4::timestamptz IS NULL OR m.proposed_at <= $4)
-	GROUP BY v.motion_key
-	HAVING SUM(CASE WHEN v.vote_type = 'Voor' THEN 1 ELSE 0 END) <> SUM(CASE WHEN v.vote_type = 'Tegen' THEN 1 ELSE 0 END)
-`
+	  AND ($4::timestamptz IS NULL OR m.proposed_at < $4)
+	GROUP BY v.motion_key` + clearPosition
 
 func loadPartyCategoryStats(ctx context.Context, pool *pgxpool.Pool, jurisdiction string, options PartyFocusOptions) (PartyVoteTotals, []PartyCategoryStats, error) {
 	totals := PartyVoteTotals{}

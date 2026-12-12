@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const maxCompassAnswers = 100
+const MaxCompassAnswers = 100
 
 type CompassAnswer struct {
 	MotionKey string `json:"motionKey"`
@@ -61,8 +61,8 @@ func ValidateCompassAnswers(answers []CompassAnswer) error {
 	if len(answers) == 0 {
 		return fmt.Errorf("answers must not be empty")
 	}
-	if len(answers) > maxCompassAnswers {
-		return fmt.Errorf("too many answers, maximum is %d", maxCompassAnswers)
+	if len(answers) > MaxCompassAnswers {
+		return fmt.Errorf("too many answers, maximum is %d", MaxCompassAnswers)
 	}
 	seen := map[string]bool{}
 	for _, answer := range answers {
@@ -252,27 +252,6 @@ func loadCompassMotionPositions(ctx context.Context, pool *pgxpool.Pool, jurisdi
 		WITH requested AS (
 			SELECT motion_key, ordinality
 			FROM unnest($2::text[]) WITH ORDINALITY AS request(motion_key, ordinality)
-		),
-		party_positions AS (
-			SELECT v.motion_key,
-			       v.party_source_id,
-			       COALESCE(p.short_name, v.party_name, v.actor_name, v.party_source_id, 'unknown') AS party_name,
-			       CASE
-			         WHEN SUM(CASE WHEN v.vote_type = 'Voor' THEN 1 ELSE 0 END) > SUM(CASE WHEN v.vote_type = 'Tegen' THEN 1 ELSE 0 END) THEN 'FOR'
-			         ELSE 'AGAINST'
-			       END AS position
-			FROM votes v
-			JOIN requested r ON r.motion_key = v.motion_key
-			LEFT JOIN parties p ON p.source_key = v.source_key
-			                   AND p.source_id = v.party_source_id
-			WHERE v.source_deleted = false
-			  AND v.mistake = false
-			  AND v.vote_type IN ('Voor', 'Tegen')
-			  AND p.appointed IS NOT TRUE
-			GROUP BY v.motion_key,
-			         v.party_source_id,
-			         COALESCE(p.short_name, v.party_name, v.actor_name, v.party_source_id, 'unknown')
-			HAVING SUM(CASE WHEN v.vote_type = 'Voor' THEN 1 ELSE 0 END) <> SUM(CASE WHEN v.vote_type = 'Tegen' THEN 1 ELSE 0 END)
 		)
 		SELECT m.motion_key,
 		       m.number,
@@ -284,7 +263,7 @@ func loadCompassMotionPositions(ctx context.Context, pool *pgxpool.Pool, jurisdi
 		       pp.position
 		FROM motions m
 		JOIN requested r ON r.motion_key = m.motion_key
-		LEFT JOIN party_positions pp ON pp.motion_key = m.motion_key
+		LEFT JOIN LATERAL (`+compassPositions+`) pp ON true
 		WHERE m.jurisdiction_key = $1
 		  AND m.source_deleted = false
 		ORDER BY r.ordinality, pp.party_name

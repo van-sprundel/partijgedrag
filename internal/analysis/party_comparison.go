@@ -326,34 +326,22 @@ func attachComparisonCategories(ctx context.Context, pool *pgxpool.Pool, motions
 // sorting on motions makes the planner walk every motion.
 func comparisonPairsSQL() string {
 	return `
-		WITH party_votes AS (
-			SELECT v.motion_key,
-			       m.proposed_at,
-			       COUNT(*) FILTER (WHERE v.party_source_id = $2 AND v.vote_type = 'Voor') AS party1_for,
-			       COUNT(*) FILTER (WHERE v.party_source_id = $2 AND v.vote_type = 'Tegen') AS party1_against,
-			       COUNT(*) FILTER (WHERE v.party_source_id = $3 AND v.vote_type = 'Voor') AS party2_for,
-			       COUNT(*) FILTER (WHERE v.party_source_id = $3 AND v.vote_type = 'Tegen') AS party2_against
+		WITH positions AS (
+			SELECT v.motion_key, m.proposed_at, v.party_source_id, ` + partyPosition + ` AS position
 			FROM votes v
 			JOIN motions m ON m.motion_key = v.motion_key
-			WHERE m.jurisdiction_key = $1
-			  AND m.source_deleted = false
-			  AND v.source_deleted = false
-			  AND v.mistake = false
+			WHERE m.jurisdiction_key = $1 AND m.source_deleted = false
+			  AND ` + validPartyVote + `
 			  AND v.party_source_id IN ($2, $3)
-			  AND v.vote_type IN ('Voor', 'Tegen')
 			  AND ($4::timestamptz IS NULL OR m.proposed_at >= $4)
-			  AND ($5::timestamptz IS NULL OR m.proposed_at <= $5)
-			GROUP BY v.motion_key, m.proposed_at
+			  AND ($5::timestamptz IS NULL OR m.proposed_at < $5)
+			GROUP BY v.motion_key, m.proposed_at, v.party_source_id` + clearPosition + `
 		),
 		pairs AS (
-			SELECT motion_key,
-			       proposed_at,
-			       CASE WHEN party1_for > party1_against THEN 'FOR' ELSE 'AGAINST' END AS party1_position,
-			       CASE WHEN party2_for > party2_against THEN 'FOR' ELSE 'AGAINST' END AS party2_position,
-			       (party1_for > party1_against) = (party2_for > party2_against) AS agree
-			FROM party_votes
-			WHERE party1_for <> party1_against
-			  AND party2_for <> party2_against
+			SELECT a.motion_key, a.proposed_at, a.position AS party1_position,
+			       b.position AS party2_position, a.position = b.position AS agree
+			FROM positions a JOIN positions b USING (motion_key)
+			WHERE a.party_source_id = $2 AND b.party_source_id = $3
 		)
 	`
 }
