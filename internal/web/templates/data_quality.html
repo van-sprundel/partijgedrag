@@ -102,7 +102,7 @@
               <td><span class="status status-{{ .Status }}">{{ .Status }}</span></td>
               <td class="num">{{ .RecordsSeen }}</td>
               <td class="num">{{ .RecordsChanged }}</td>
-              <td class="mono">{{ .StopReason }}</td>
+              <td class="mono">{{ with .StopReason }}{{ . }}{{ end }}</td>
               <td class="mono">{{ time .StartedAt }}</td>
             </tr>
           {{ else }}

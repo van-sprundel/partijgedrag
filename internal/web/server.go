@@ -237,7 +237,7 @@ func (server Server) home(response http.ResponseWriter, request *http.Request) {
 		writeError(response, err)
 		return
 	}
-	recent, err := loadRecentVotedMotions(request.Context(), server.Pool, "nl-tweede-kamer", 5)
+	recent, err := analysis.LoadRecentVotedMotions(request.Context(), server.Pool, "nl-tweede-kamer", 5)
 	if err != nil {
 		writeError(response, err)
 		return
@@ -256,13 +256,7 @@ func (server Server) about(response http.ResponseWriter, request *http.Request) 
 		return
 	}
 
-	var firstMotion, lastMotion *time.Time
-	err = server.Pool.QueryRow(request.Context(), `
-		SELECT min(proposed_at), max(proposed_at)
-		FROM motions
-		WHERE jurisdiction_key = 'nl-tweede-kamer'
-		  AND source_deleted = false
-	`).Scan(&firstMotion, &lastMotion)
+	firstMotion, lastMotion, err := analysis.LoadMotionDateRange(request.Context(), server.Pool, "nl-tweede-kamer")
 	if err != nil {
 		writeError(response, err)
 		return
@@ -353,17 +347,17 @@ func (server Server) motion(response http.ResponseWriter, request *http.Request)
 		writeError(response, err)
 		return
 	}
-	decisions, err := loadDecisions(request.Context(), server.Pool, motionKey)
+	decisions, err := analysis.LoadDecisions(request.Context(), server.Pool, motionKey)
 	if err != nil {
 		writeError(response, err)
 		return
 	}
-	positions, err := loadPartyPositions(request.Context(), server.Pool, motionKey)
+	positions, err := analysis.LoadPartyTallies(request.Context(), server.Pool, motionKey)
 	if err != nil {
 		writeError(response, err)
 		return
 	}
-	categories, err := loadMotionCategories(request.Context(), server.Pool, motionKey)
+	categories, err := analysis.LoadMotionCategories(request.Context(), server.Pool, motionKey)
 	if err != nil {
 		writeError(response, err)
 		return
@@ -393,16 +387,7 @@ func (server Server) motion(response http.ResponseWriter, request *http.Request)
 // about as often as a party is founded, so they are cached hard; ServeContent
 // handles conditional requests off the sync timestamp.
 func (server Server) partyLogo(response http.ResponseWriter, request *http.Request) {
-	var data []byte
-	var contentType *string
-	var syncedAt *time.Time
-	err := server.Pool.QueryRow(request.Context(), `
-		SELECT logo_data, logo_content_type, logo_synced_at
-		FROM parties
-		WHERE jurisdiction_key = $1
-		  AND source_id = $2
-		  AND logo_data IS NOT NULL
-	`, "nl-tweede-kamer", request.PathValue("sourceID")).Scan(&data, &contentType, &syncedAt)
+	logo, err := analysis.LoadPartyLogo(request.Context(), server.Pool, "nl-tweede-kamer", request.PathValue("sourceID"))
 	if err == pgx.ErrNoRows {
 		http.NotFound(response, request)
 		return
@@ -415,17 +400,17 @@ func (server Server) partyLogo(response http.ResponseWriter, request *http.Reque
 	// The stored type is sniffed at ingestion time and constrained to image
 	// types, so it is safe to echo back; the fallback only guards older rows.
 	mediaType := "application/octet-stream"
-	if contentType != nil && strings.HasPrefix(*contentType, "image/") {
-		mediaType = *contentType
+	if logo.ContentType != nil && strings.HasPrefix(*logo.ContentType, "image/") {
+		mediaType = *logo.ContentType
 	}
 	modTime := time.Time{}
-	if syncedAt != nil {
-		modTime = *syncedAt
+	if logo.SyncedAt != nil {
+		modTime = *logo.SyncedAt
 	}
 
 	response.Header().Set("Content-Type", mediaType)
 	response.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	http.ServeContent(response, request, "", modTime, bytes.NewReader(data))
+	http.ServeContent(response, request, "", modTime, bytes.NewReader(logo.Data))
 }
 
 func (server Server) partyLikeness(response http.ResponseWriter, request *http.Request) {
@@ -899,7 +884,7 @@ func (server Server) dataQuality(response http.ResponseWriter, request *http.Req
 		writeError(response, err)
 		return
 	}
-	runs, err := loadIngestionRuns(request.Context(), server.Pool, 20)
+	runs, err := status.LoadIngestionRuns(request.Context(), server.Pool, status.RunFilter{Limit: 20})
 	if err != nil {
 		writeError(response, err)
 		return
@@ -940,201 +925,15 @@ func (server Server) render(response http.ResponseWriter, name string, data any)
 	_, _ = response.Write(buffer.Bytes())
 }
 
-func loadIngestionRuns(ctx context.Context, pool *pgxpool.Pool, limit int) ([]ingestionRun, error) {
-	rows, err := pool.Query(ctx, `
-		SELECT id,
-		       pipeline,
-		       status,
-		       COALESCE(stop_reason, '') AS stop_reason,
-		       records_seen,
-		       records_changed,
-		       started_at
-		FROM ingestion_runs
-		ORDER BY started_at DESC
-		LIMIT $1
-	`, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	runs := []ingestionRun{}
-	for rows.Next() {
-		var run ingestionRun
-		if err := rows.Scan(&run.ID, &run.Pipeline, &run.Status, &run.StopReason, &run.RecordsSeen, &run.RecordsChanged, &run.StartedAt); err != nil {
-			return nil, err
-		}
-		runs = append(runs, run)
-	}
-	return runs, rows.Err()
-}
-
-func loadDecisions(ctx context.Context, pool *pgxpool.Pool, motionKey string) ([]decision, error) {
-	rows, err := pool.Query(ctx, `
-		SELECT d.decision_key,
-		       d.source_id,
-		       d.decision_type,
-		       d.decision_text,
-		       d.status,
-		       d.decision_order,
-		       count(v.vote_key) FILTER (WHERE v.source_deleted = false)::int AS vote_count,
-		       count(v.vote_key) FILTER (WHERE v.source_deleted = false AND v.mistake = true)::int AS mistake_count
-		FROM decisions d
-		LEFT JOIN votes v ON v.decision_key = d.decision_key
-		WHERE d.motion_key = $1
-		  AND d.source_deleted = false
-		GROUP BY d.decision_key
-		ORDER BY d.decision_order NULLS LAST, d.source_updated_at NULLS LAST
-	`, motionKey)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	decisions := []decision{}
-	for rows.Next() {
-		var decision decision
-		if err := rows.Scan(
-			&decision.DecisionKey,
-			&decision.SourceID,
-			&decision.DecisionType,
-			&decision.DecisionText,
-			&decision.Status,
-			&decision.DecisionOrder,
-			&decision.VoteCount,
-			&decision.MistakeCount,
-		); err != nil {
-			return nil, err
-		}
-		decisions = append(decisions, decision)
-	}
-	return decisions, rows.Err()
-}
-
-func loadPartyPositions(ctx context.Context, pool *pgxpool.Pool, motionKey string) ([]partyPosition, error) {
-	rows, err := pool.Query(ctx, `
-		SELECT COALESCE(party_name, actor_name, party_source_id, 'unknown') AS party_name,
-		       party_source_id,
-		       COALESCE(SUM(CASE WHEN person_source_id IS NULL THEN COALESCE(party_size, 1) ELSE 1 END) FILTER (WHERE vote_type = 'Voor'), 0)::int AS votes_for,
-		       COALESCE(SUM(CASE WHEN person_source_id IS NULL THEN COALESCE(party_size, 1) ELSE 1 END) FILTER (WHERE vote_type = 'Tegen'), 0)::int AS votes_against,
-		       SUM(CASE WHEN person_source_id IS NULL THEN COALESCE(party_size, 1) ELSE 1 END)::int AS total_votes
-		FROM votes
-		WHERE motion_key = $1
-		  AND source_deleted = false
-		  AND mistake = false
-		  AND vote_type IN ('Voor', 'Tegen')
-		GROUP BY COALESCE(party_name, actor_name, party_source_id, 'unknown'), party_source_id
-		ORDER BY party_name
-	`, motionKey)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	positions := []partyPosition{}
-	for rows.Next() {
-		var position partyPosition
-		if err := rows.Scan(&position.PartyName, &position.PartySourceID, &position.VotesFor, &position.VotesAgainst, &position.TotalVotes); err != nil {
-			return nil, err
-		}
-		position.Position = string(politics.PartyPosition(position.VotesFor, position.VotesAgainst))
-		positions = append(positions, position)
-	}
-	return positions, rows.Err()
-}
-
-func loadRecentVotedMotions(ctx context.Context, pool *pgxpool.Pool, jurisdiction string, limit int) ([]votedMotion, error) {
-	rows, err := pool.Query(ctx, `
-		WITH recent AS (
-			SELECT motion_key, number, title, subject, proposed_at, source_updated_at
-			FROM motions
-			WHERE jurisdiction_key = $1
-			  AND source_deleted = false
-			  AND EXISTS (
-			    SELECT 1
-			    FROM votes v
-			    WHERE v.motion_key = motions.motion_key
-			      AND v.source_deleted = false
-			      AND v.mistake = false
-			      AND v.vote_type IN ('Voor', 'Tegen')
-			  )
-			ORDER BY proposed_at DESC NULLS LAST, source_updated_at DESC NULLS LAST, motion_key
-			LIMIT $2
-		)
-		SELECT m.motion_key,
-		       m.number,
-		       m.title,
-		       m.subject,
-		       m.proposed_at,
-		       COALESCE(SUM(CASE WHEN v.person_source_id IS NULL THEN COALESCE(v.party_size, 1) ELSE 1 END) FILTER (WHERE v.vote_type = 'Voor'), 0)::int AS votes_for,
-		       COALESCE(SUM(CASE WHEN v.person_source_id IS NULL THEN COALESCE(v.party_size, 1) ELSE 1 END) FILTER (WHERE v.vote_type = 'Tegen'), 0)::int AS votes_against
-		FROM recent m
-		JOIN votes v ON v.motion_key = m.motion_key
-		            AND v.source_deleted = false
-		            AND v.mistake = false
-		            AND v.vote_type IN ('Voor', 'Tegen')
-		GROUP BY m.motion_key, m.number, m.title, m.subject, m.proposed_at, m.source_updated_at
-		ORDER BY m.proposed_at DESC NULLS LAST, m.source_updated_at DESC NULLS LAST, m.motion_key
-	`, jurisdiction, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	motions := []votedMotion{}
-	for rows.Next() {
-		var motion votedMotion
-		if err := rows.Scan(&motion.MotionKey, &motion.Number, &motion.Title, &motion.Subject, &motion.ProposedAt, &motion.VotesFor, &motion.VotesAgainst); err != nil {
-			return nil, err
-		}
-		motions = append(motions, motion)
-	}
-	return motions, rows.Err()
-}
-
-func loadMotionCategories(ctx context.Context, pool *pgxpool.Pool, motionKey string) ([]motionCategory, error) {
-	rows, err := pool.Query(ctx, `
-		SELECT c.category_key, c.name, c.kind
-		FROM motion_categories mc
-		JOIN categories c ON c.category_key = mc.category_key
-		WHERE mc.motion_key = $1
-		ORDER BY c.kind, c.name
-	`, motionKey)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	categories := []motionCategory{}
-	for rows.Next() {
-		var category motionCategory
-		if err := rows.Scan(&category.CategoryKey, &category.Name, &category.Kind); err != nil {
-			return nil, err
-		}
-		categories = append(categories, category)
-	}
-	return categories, rows.Err()
-}
-
 type homePage struct {
 	Summary status.SiteStats
-	Recent  []votedMotion
+	Recent  []analysis.VotedMotion
 }
 
 type aboutPage struct {
 	Summary     status.SiteStats
 	FirstMotion *time.Time
 	LastMotion  *time.Time
-}
-
-type votedMotion struct {
-	MotionKey    string
-	Number       *string
-	Title        *string
-	Subject      *string
-	ProposedAt   *time.Time
-	VotesFor     int
-	VotesAgainst int
 }
 
 type motionsPage struct {
@@ -1158,15 +957,9 @@ type motionPage struct {
 	BasePath   string
 	Council    *analysis.Council
 	Motion     analysis.Motion
-	Decisions  []decision
-	Positions  []partyPosition
-	Categories []motionCategory
-}
-
-type motionCategory struct {
-	CategoryKey string
-	Name        string
-	Kind        string
+	Decisions  []analysis.Decision
+	Positions  []analysis.PartyTally
+	Categories []analysis.MotionCategory
 }
 
 type partyLikenessPage struct {
@@ -1344,7 +1137,7 @@ type dataQualityPage struct {
 	Summary                 status.Summary
 	Backfill                status.VoteBackfill
 	RunHealth               status.IngestionRunHealth
-	Runs                    []ingestionRun
+	Runs                    []status.IngestionRun
 	BackfillBatchSize       int64
 	BackfillBatchesEstimate int64
 }
@@ -1362,36 +1155,6 @@ type likenessParty struct {
 	// Monogram stands in for the logo of parties that have none, so every axis
 	// label occupies the same square regardless.
 	Monogram string
-}
-
-type ingestionRun struct {
-	ID             int64
-	Pipeline       string
-	Status         string
-	StopReason     string
-	RecordsSeen    int
-	RecordsChanged int
-	StartedAt      time.Time
-}
-
-type decision struct {
-	DecisionKey   string
-	SourceID      string
-	DecisionType  *string
-	DecisionText  *string
-	Status        *string
-	DecisionOrder *int
-	VoteCount     int
-	MistakeCount  int
-}
-
-type partyPosition struct {
-	PartyName     string
-	PartySourceID *string
-	Position      string
-	VotesFor      int
-	VotesAgainst  int
-	TotalVotes    int
 }
 
 func motionsURL(search string, withVotes bool, category string, limit int, offset int) string {

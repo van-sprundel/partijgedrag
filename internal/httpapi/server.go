@@ -73,58 +73,14 @@ func (server Server) listIngestionRuns(response http.ResponseWriter, request *ht
 	pipeline := query.Get("pipeline")
 	failedOnly := query.Get("failed") == "true"
 
-	rows, err := server.Pool.Query(request.Context(), `
-		SELECT id,
-		       source_key,
-		       pipeline,
-		       status,
-		       cursor_before,
-		       cursor_after,
-		       cursor_saved,
-		       stop_reason,
-		       records_seen,
-		       records_changed,
-		       error_message,
-		       started_at,
-		       finished_at
-		FROM ingestion_runs
-		WHERE ($1::text = '' OR pipeline = $1)
-		  AND ($2::boolean = false OR status = 'failed')
-		ORDER BY started_at DESC
-		LIMIT $3
-	`, pipeline, failedOnly, limit)
+	rows, err := status.LoadIngestionRuns(request.Context(), server.Pool, status.RunFilter{Pipeline: pipeline, FailedOnly: failedOnly, Limit: limit})
 	if err != nil {
 		writeError(response, err)
 		return
 	}
-	defer rows.Close()
-
-	runs := []map[string]any{}
-	for rows.Next() {
-		var run ingestionRunRow
-		if err := rows.Scan(
-			&run.ID,
-			&run.SourceKey,
-			&run.Pipeline,
-			&run.Status,
-			&run.CursorBefore,
-			&run.CursorAfter,
-			&run.CursorSaved,
-			&run.StopReason,
-			&run.RecordsSeen,
-			&run.RecordsChanged,
-			&run.ErrorMessage,
-			&run.StartedAt,
-			&run.FinishedAt,
-		); err != nil {
-			writeError(response, err)
-			return
-		}
-		runs = append(runs, run.mapValue())
-	}
-	if err := rows.Err(); err != nil {
-		writeError(response, err)
-		return
+	runs := make([]map[string]any, 0, len(rows))
+	for _, run := range rows {
+		runs = append(runs, ingestionRunValue(run))
 	}
 
 	writeJSON(response, http.StatusOK, map[string]any{
@@ -785,35 +741,18 @@ func (server Server) getMotion(response http.ResponseWriter, request *http.Reque
 		return
 	}
 
-	categoryRows, err := server.Pool.Query(request.Context(), `
-		SELECT c.category_key, c.name, c.kind
-		FROM motion_categories mc
-		JOIN categories c ON c.category_key = mc.category_key
-		WHERE mc.motion_key = $1
-		ORDER BY c.kind, c.name
-	`, motionKey)
+	rows, err := analysis.LoadMotionCategories(request.Context(), server.Pool, motionKey)
 	if err != nil {
 		writeError(response, err)
 		return
 	}
-	defer categoryRows.Close()
-
-	categories := []map[string]any{}
-	for categoryRows.Next() {
-		var categoryKey, name, kind string
-		if err := categoryRows.Scan(&categoryKey, &name, &kind); err != nil {
-			writeError(response, err)
-			return
-		}
+	categories := make([]map[string]any, 0, len(rows))
+	for _, category := range rows {
 		categories = append(categories, map[string]any{
-			"categoryKey": categoryKey,
-			"name":        name,
-			"kind":        kind,
+			"categoryKey": category.CategoryKey,
+			"name":        category.Name,
+			"kind":        category.Kind,
 		})
-	}
-	if err := categoryRows.Err(); err != nil {
-		writeError(response, err)
-		return
 	}
 
 	value := motionValue(motion)
@@ -824,48 +763,21 @@ func (server Server) getMotion(response http.ResponseWriter, request *http.Reque
 func (server Server) getMotionPartyPositions(response http.ResponseWriter, request *http.Request) {
 	motionKey := request.PathValue("motionKey")
 
-	rows, err := server.Pool.Query(request.Context(), `
-		SELECT party_source_id,
-		       COALESCE(party_name, actor_name, party_source_id, 'unknown') AS party_name,
-		       COALESCE(SUM(CASE WHEN person_source_id IS NULL THEN COALESCE(party_size, 1) ELSE 1 END) FILTER (WHERE vote_type = 'Voor'), 0)::int AS votes_for,
-		       COALESCE(SUM(CASE WHEN person_source_id IS NULL THEN COALESCE(party_size, 1) ELSE 1 END) FILTER (WHERE vote_type = 'Tegen'), 0)::int AS votes_against,
-		       SUM(CASE WHEN person_source_id IS NULL THEN COALESCE(party_size, 1) ELSE 1 END)::int AS total_votes
-		FROM votes
-		WHERE motion_key = $1
-		  AND source_deleted = false
-		  AND mistake = false
-		  AND vote_type IN ('Voor', 'Tegen')
-		GROUP BY party_source_id, COALESCE(party_name, actor_name, party_source_id, 'unknown')
-		ORDER BY party_name
-	`, motionKey)
+	tallies, err := analysis.LoadPartyTallies(request.Context(), server.Pool, motionKey)
 	if err != nil {
 		writeError(response, err)
 		return
 	}
-	defer rows.Close()
-
-	positions := []map[string]any{}
-	for rows.Next() {
-		var partySourceID *string
-		var partyName string
-		var votesFor, votesAgainst, totalVotes int
-		if err := rows.Scan(&partySourceID, &partyName, &votesFor, &votesAgainst, &totalVotes); err != nil {
-			writeError(response, err)
-			return
-		}
-
+	positions := make([]map[string]any, 0, len(tallies))
+	for _, tally := range tallies {
 		positions = append(positions, map[string]any{
-			"partySourceId": partySourceID,
-			"partyName":     partyName,
-			"position":      politics.PartyPosition(votesFor, votesAgainst),
-			"votesFor":      votesFor,
-			"votesAgainst":  votesAgainst,
-			"totalVotes":    totalVotes,
+			"partySourceId": tally.PartySourceID,
+			"partyName":     tally.PartyName,
+			"position":      tally.Position,
+			"votesFor":      tally.VotesFor,
+			"votesAgainst":  tally.VotesAgainst,
+			"totalVotes":    tally.TotalVotes,
 		})
-	}
-	if err := rows.Err(); err != nil {
-		writeError(response, err)
-		return
 	}
 
 	writeJSON(response, http.StatusOK, map[string]any{
@@ -874,23 +786,7 @@ func (server Server) getMotionPartyPositions(response http.ResponseWriter, reque
 	})
 }
 
-type ingestionRunRow struct {
-	ID             int64
-	SourceKey      string
-	Pipeline       string
-	Status         string
-	CursorBefore   []byte
-	CursorAfter    []byte
-	CursorSaved    bool
-	StopReason     *string
-	RecordsSeen    int
-	RecordsChanged int
-	ErrorMessage   *string
-	StartedAt      time.Time
-	FinishedAt     *time.Time
-}
-
-func (row ingestionRunRow) mapValue() map[string]any {
+func ingestionRunValue(row status.IngestionRun) map[string]any {
 	return map[string]any{
 		"id":             row.ID,
 		"sourceKey":      row.SourceKey,

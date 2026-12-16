@@ -562,69 +562,28 @@ func runStatusIngestionRuns(ctx context.Context, database *db.DB, args []string)
 		return fmt.Errorf("--limit must be greater than 0")
 	}
 
-	rows, err := database.Pool.Query(ctx, `
-		SELECT id,
-		       source_key,
-		       pipeline,
-		       status,
-		       cursor_saved,
-		       stop_reason,
-		       records_seen,
-		       records_changed,
-		       error_message,
-		       started_at,
-		       finished_at
-		FROM ingestion_runs
-		WHERE ($1::text = '' OR pipeline = $1)
-		  AND ($2::boolean = false OR status = 'failed')
-		ORDER BY started_at DESC
-		LIMIT $3
-	`, *pipeline, *failedOnly, *limit)
+	runs, err := status.LoadIngestionRuns(ctx, database.Pool, status.RunFilter{Pipeline: *pipeline, FailedOnly: *failedOnly, Limit: *limit})
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var id int64
-		var sourceKey, pipeline, status string
-		var cursorSaved bool
-		var stopReason *string
-		var recordsSeen, recordsChanged int
-		var errorMessage *string
-		var startedAt time.Time
-		var finishedAt *time.Time
-		if err := rows.Scan(&id, &sourceKey, &pipeline, &status, &cursorSaved, &stopReason, &recordsSeen, &recordsChanged, &errorMessage, &startedAt, &finishedAt); err != nil {
-			return err
-		}
-
+	for _, run := range runs {
 		finished := "running"
-		if finishedAt != nil {
-			finished = finishedAt.Format(time.RFC3339)
+		if run.FinishedAt != nil {
+			finished = run.FinishedAt.Format(time.RFC3339)
 		}
 		errorText := ""
-		if errorMessage != nil {
-			errorText = " error=" + *errorMessage
+		if run.ErrorMessage != nil {
+			errorText = " error=" + *run.ErrorMessage
 		}
 		stopText := ""
-		if stopReason != nil && *stopReason != "" {
-			stopText = " stop=" + *stopReason
+		if run.StopReason != nil && *run.StopReason != "" {
+			stopText = " stop=" + *run.StopReason
 		}
 		fmt.Printf("#%d %s/%s %s seen=%d changed=%d cursor_saved=%t%s started=%s finished=%s%s\n",
-			id,
-			sourceKey,
-			pipeline,
-			status,
-			recordsSeen,
-			recordsChanged,
-			cursorSaved,
-			stopText,
-			startedAt.Format(time.RFC3339),
-			finished,
-			errorText,
-		)
+			run.ID, run.SourceKey, run.Pipeline, run.Status, run.RecordsSeen, run.RecordsChanged, run.CursorSaved,
+			stopText, run.StartedAt.Format(time.RFC3339), finished, errorText)
 	}
-	return rows.Err()
+	return nil
 }
 
 func runStatusSummary(ctx context.Context, database *db.DB, args []string) error {

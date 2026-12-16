@@ -152,9 +152,12 @@ func TestVotingData(t *testing.T) {
 		}
 	})
 	for path, want := range map[string][]string{
-		"/":                    {`href="/partijgelijkenis"`, "Hoe stemt mijn partij per onderwerp?", "Hoe eensgezind is de coalitie?"},
-		"/stemwijzer?limit=20": {"Iedereen met de link", fmt.Sprintf("MAX_ANSWERS: %d", analysis.MaxCompassAnswers)},
-		"/api/motions/split":   {`"status":"Vrijgegeven"`, `"outcome":"Aangenomen"`, `"votesFor":2`},
+		"/":                                  {`href="/partijgelijkenis"`, "Hoe stemt mijn partij per onderwerp?", "Hoe eensgezind is de coalitie?"},
+		"/stemwijzer?limit=20":               {"Iedereen met de link", fmt.Sprintf("MAX_ANSWERS: %d", analysis.MaxCompassAnswers)},
+		"/api/motions/split":                 {`"status":"Vrijgegeven"`, `"outcome":"Aangenomen"`, `"votesFor":2`},
+		"/api/motions/local/party-positions": {`"partyName":"Fractie PvdL"`, `"votesFor":3`, `"totalVotes":3`},
+		"/api/motions/local":                 {`"categoryKey":"provincie-wonen"`},
+		"/api/ingestion-runs?failed=true":    {`"runs":[]`},
 		"/api/party-likeness?period=custom&dateFrom=2026-07-01&dateTo=2026-07-01&minCommon=1":      {`"commonMotions":1`},
 		"/api/coalition-analysis?minCommon=1":                                                      {`"unanimous":1`, `"clearBlocPosition":2`},
 		"/api/party-likeness?jurisdiction=nl-provincie-limburg&period=custom&minCommon=1":          {`"GroenLinks Limburg"`, `"PvdL"`},
