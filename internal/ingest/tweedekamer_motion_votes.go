@@ -2,9 +2,7 @@ package ingest
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -50,13 +48,13 @@ var settledDecisionTypes = []string{
 }
 
 func (ingest TweedeKamerMotionVotesIngest) Run(ctx context.Context) error {
-	releaseLock, err := acquirePipelineLock(ctx, ingest.Pool, motionVotesPipeline)
+	release, err := lockPipeline(ctx, ingest.Pool, tweedeKamerSourceKey, motionVotesPipeline)
 	if err != nil {
 		return err
 	}
-	defer releaseLock()
+	defer release()
 
-	runID, err := startPipelineRun(ctx, ingest.Pool, motionVotesPipeline)
+	r, err := startRun(ctx, ingest.Pool, tweedeKamerSourceKey, motionVotesPipeline, Cursor{})
 	if err != nil {
 		return err
 	}
@@ -66,26 +64,22 @@ func (ingest TweedeKamerMotionVotesIngest) Run(ctx context.Context) error {
 	proposedAfter := ingest.proposedAfter()
 	pendingBefore, err := ingest.pendingCount(ctx, resyncBefore, settledBefore, proposedAfter)
 	if err != nil {
-		_ = finishPipelineRun(ctx, ingest.Pool, runID, motionVotesPipeline, "failed", 0, 0, false, "error", err.Error())
-		return err
+		return r.fail(ctx, Cursor{}, 0, 0, err)
 	}
 
 	motions, err := ingest.motionCandidates(ctx, resyncBefore, settledBefore, proposedAfter)
 	if err != nil {
-		_ = finishPipelineRun(ctx, ingest.Pool, runID, motionVotesPipeline, "failed", 0, 0, false, "error", err.Error())
-		return err
+		return r.fail(ctx, Cursor{}, 0, 0, err)
 	}
 
 	recordsSeen, recordsChanged, err := ingest.processMotionCandidates(ctx, motions)
 	if err != nil {
-		_ = finishPipelineRun(ctx, ingest.Pool, runID, motionVotesPipeline, "failed", recordsSeen, recordsChanged, false, "error", err.Error())
-		return err
+		return r.fail(ctx, Cursor{}, recordsSeen, recordsChanged, err)
 	}
 
 	pendingAfter, err := ingest.pendingCount(ctx, resyncBefore, settledBefore, proposedAfter)
 	if err != nil {
-		_ = finishPipelineRun(ctx, ingest.Pool, runID, motionVotesPipeline, "failed", recordsSeen, recordsChanged, false, "error", err.Error())
-		return err
+		return r.fail(ctx, Cursor{}, recordsSeen, recordsChanged, err)
 	}
 
 	// The candidate set is a steady-state polling set, so pendingAfter no longer
@@ -95,11 +89,11 @@ func (ingest TweedeKamerMotionVotesIngest) Run(ctx context.Context) error {
 		stopReason = "batch_limit"
 	}
 
-	if err := finishPipelineRun(ctx, ingest.Pool, runID, motionVotesPipeline, "succeeded", recordsSeen, recordsChanged, false, stopReason, ""); err != nil {
+	if err := r.succeed(ctx, Cursor{}, recordsSeen, recordsChanged, false, stopReason); err != nil {
 		return err
 	}
 
-	fmt.Printf("motion vote batch complete run_id=%d motions=%d seen=%d changed=%d pending_before=%d pending_after=%d stop=%s\n", runID, len(motions), recordsSeen, recordsChanged, pendingBefore, pendingAfter, stopReason)
+	fmt.Printf("motion vote batch complete run_id=%d motions=%d seen=%d changed=%d pending_before=%d pending_after=%d stop=%s\n", r.ID, len(motions), recordsSeen, recordsChanged, pendingBefore, pendingAfter, stopReason)
 	return nil
 }
 
@@ -113,77 +107,17 @@ type motionVoteResult struct {
 }
 
 func (ingest TweedeKamerMotionVotesIngest) processMotionCandidates(ctx context.Context, motions []motionCandidate) (int, int, error) {
-	if len(motions) == 0 {
-		return 0, 0, nil
-	}
-
-	workerCount := ingest.Concurrency
-	if workerCount <= 0 {
-		workerCount = 4
-	}
-	if workerCount > 16 {
-		workerCount = 16
-	}
-	if workerCount > len(motions) {
-		workerCount = len(motions)
-	}
-
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
-	jobs := make(chan motionCandidate)
-	results := make(chan motionVoteResult)
-	var wg sync.WaitGroup
-
-	for range workerCount {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for motion := range jobs {
-				result := ingest.processMotionCandidate(ctx, motion)
-				select {
-				case results <- result:
-				case <-ctx.Done():
-					return
-				}
-				if result.err != nil {
-					cancel()
-					return
-				}
-			}
-		}()
-	}
-
-	go func() {
-		defer close(jobs)
-		for _, motion := range motions {
-			select {
-			case jobs <- motion:
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
-
-	go func() {
-		wg.Wait()
-		close(results)
-	}()
-
-	recordsSeen := 0
-	recordsChanged := 0
-	var firstErr error
-	for result := range results {
+	recordsSeen, recordsChanged := 0, 0
+	err := parallel(ctx, motions, ingest.Concurrency, ingest.processMotionCandidate, func(result motionVoteResult) error {
 		recordsSeen += result.decisionsSeen + result.votesSeen
 		recordsChanged += result.decisionChanges + result.voteChanges
-		if result.err != nil && firstErr == nil {
-			firstErr = result.err
-			continue
+		if result.err != nil {
+			return result.err
 		}
 		fmt.Printf("motion=%s decisions=%d votes=%d changed=%d\n", result.motion.MotionKey, result.decisionsSeen, result.votesSeen, result.decisionChanges+result.voteChanges)
-	}
-
-	return recordsSeen, recordsChanged, firstErr
+		return nil
+	})
+	return recordsSeen, recordsChanged, err
 }
 
 func (ingest TweedeKamerMotionVotesIngest) processMotionCandidate(ctx context.Context, motion motionCandidate) motionVoteResult {
@@ -497,100 +431,6 @@ func storeRawRecord(
 		return false, err
 	}
 	return tag.RowsAffected() > 0, nil
-}
-
-func acquirePipelineLock(ctx context.Context, pool *pgxpool.Pool, pipeline string) (func(), error) {
-	conn, err := pool.Acquire(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	lockKey := tweedeKamerSourceKey + ":" + pipeline
-	var acquired bool
-	if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock(hashtext($1))", lockKey).Scan(&acquired); err != nil {
-		conn.Release()
-		return nil, err
-	}
-	if !acquired {
-		conn.Release()
-		return nil, fmt.Errorf("ingestion pipeline already running: %s/%s", tweedeKamerSourceKey, pipeline)
-	}
-
-	return func() {
-		_, _ = conn.Exec(context.Background(), "SELECT pg_advisory_unlock(hashtext($1))", lockKey)
-		conn.Release()
-	}, nil
-}
-
-func startPipelineRun(ctx context.Context, pool *pgxpool.Pool, pipeline string) (int64, error) {
-	return startPipelineRunWithCursor(ctx, pool, pipeline, Cursor{})
-}
-
-func startPipelineRunWithCursor(ctx context.Context, pool *pgxpool.Pool, pipeline string, cursorBefore Cursor) (int64, error) {
-	raw, err := json.Marshal(cursorBefore)
-	if err != nil {
-		return 0, err
-	}
-
-	var runID int64
-	err = pool.QueryRow(ctx, `
-		INSERT INTO ingestion_runs (source_key, pipeline, status, cursor_before)
-		VALUES ($1, $2, 'running', $3)
-		RETURNING id
-	`, tweedeKamerSourceKey, pipeline, string(raw)).Scan(&runID)
-	return runID, err
-}
-
-func finishPipelineRun(
-	ctx context.Context,
-	pool *pgxpool.Pool,
-	runID int64,
-	pipeline string,
-	status string,
-	recordsSeen int,
-	recordsChanged int,
-	cursorSaved bool,
-	stopReason string,
-	errorMessage string,
-) error {
-	return finishPipelineRunWithCursor(ctx, pool, runID, pipeline, status, Cursor{}, recordsSeen, recordsChanged, cursorSaved, stopReason, errorMessage)
-}
-
-func finishPipelineRunWithCursor(
-	ctx context.Context,
-	pool *pgxpool.Pool,
-	runID int64,
-	pipeline string,
-	status string,
-	cursorAfter Cursor,
-	recordsSeen int,
-	recordsChanged int,
-	cursorSaved bool,
-	stopReason string,
-	errorMessage string,
-) error {
-	raw, err := json.Marshal(cursorAfter)
-	if err != nil {
-		return err
-	}
-	var nullableError *string
-	if errorMessage != "" {
-		nullableError = &errorMessage
-	}
-
-	_, err = pool.Exec(ctx, `
-		UPDATE ingestion_runs
-		SET status = $2,
-		    cursor_after = $3,
-		    records_seen = $4,
-		    records_changed = $5,
-		    error_message = $6,
-		    cursor_saved = $7,
-		    stop_reason = $8,
-		    finished_at = now()
-		WHERE id = $1 AND pipeline = $9
-	`, runID, status, string(raw), recordsSeen, recordsChanged, nullableError, cursorSaved, stopReason, pipeline)
-	return err
 }
 
 func decisionKey(sourceID string) string {

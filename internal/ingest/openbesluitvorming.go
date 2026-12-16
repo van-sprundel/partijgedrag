@@ -168,34 +168,33 @@ func (ingest OpenBesluitvormingMotionIngest) Run(ctx context.Context) error {
 		return err
 	}
 
-	release, err := obvLock(ctx, ingest.Pool, source.SourceKey, obvMotionsPipeline)
+	release, err := lockPipeline(ctx, ingest.Pool, source.SourceKey, obvMotionsPipeline)
 	if err != nil {
 		return err
 	}
 	defer release()
 
 	if ingest.ResetCursor {
-		if _, err := ingest.Pool.Exec(ctx, `DELETE FROM source_cursors WHERE source_key = $1 AND pipeline = $2`, source.SourceKey, obvMotionsPipeline); err != nil {
+		if err := resetCursor(ctx, ingest.Pool, source.SourceKey, obvMotionsPipeline); err != nil {
 			return err
 		}
 	}
 
 	cursor := obvMotionCursor{Phase: obvPhaseSnapshot, SnapshotCursor: obvMotionSnapshotStart}
-	if found, err := obvLoadCursor(ctx, ingest.Pool, source.SourceKey, obvMotionsPipeline, &cursor); err != nil {
+	if found, err := loadCursor(ctx, ingest.Pool, source.SourceKey, obvMotionsPipeline, &cursor); err != nil {
 		return err
 	} else if !found {
 		cursor = obvMotionCursor{Phase: obvPhaseSnapshot, SnapshotCursor: obvMotionSnapshotStart}
 	}
 	cursorBefore := cursor
 
-	runID, err := obvStartRun(ctx, ingest.Pool, source.SourceKey, obvMotionsPipeline, cursorBefore)
+	r, err := startRun(ctx, ingest.Pool, source.SourceKey, obvMotionsPipeline, cursorBefore)
 	if err != nil {
 		return err
 	}
 
 	fail := func(err error, seen, changed int) error {
-		_ = obvFinishRun(ctx, ingest.Pool, runID, "failed", cursor, seen, changed, false, "error", err.Error())
-		return err
+		return r.fail(ctx, cursor, seen, changed, err)
 	}
 
 	seen, changed, deleted, pages := 0, 0, 0, 0
@@ -280,7 +279,7 @@ func (ingest OpenBesluitvormingMotionIngest) Run(ctx context.Context) error {
 			return fail(fmt.Errorf("unknown cursor phase %q", cursor.Phase), seen, changed)
 		}
 
-		if err := obvSaveCursor(ctx, ingest.Pool, source.SourceKey, obvMotionsPipeline, cursor); err != nil {
+		if err := saveCursor(ctx, ingest.Pool, source.SourceKey, obvMotionsPipeline, cursor); err != nil {
 			return fail(err, seen, changed)
 		}
 		if stopReason != "" {
@@ -293,11 +292,11 @@ func (ingest OpenBesluitvormingMotionIngest) Run(ctx context.Context) error {
 		return fail(fmt.Errorf("derive parties: %w", err), seen, changed)
 	}
 
-	if err := obvFinishRun(ctx, ingest.Pool, runID, "succeeded", cursor, seen, changed, true, stopReason, ""); err != nil {
+	if err := r.succeed(ctx, cursor, seen, changed, true, stopReason); err != nil {
 		return err
 	}
 	fmt.Printf("ingestion complete source=%s run_id=%d pages=%d seen=%d changed=%d deleted=%d parties=%d phase=%s stop_reason=%s\n",
-		source.SourceKey, runID, pages, seen, changed, deleted, parties, cursor.Phase, stopReason)
+		source.SourceKey, r.ID, pages, seen, changed, deleted, parties, cursor.Phase, stopReason)
 	return nil
 }
 
@@ -573,81 +572,6 @@ func obvStoreRaw(ctx context.Context, tx pgx.Tx, sourceKey, collection, sourceID
 		return false, err
 	}
 	return tag.RowsAffected() > 0, nil
-}
-
-func obvLock(ctx context.Context, pool *pgxpool.Pool, sourceKey, pipeline string) (func(), error) {
-	conn, err := pool.Acquire(ctx)
-	if err != nil {
-		return nil, err
-	}
-	lockKey := sourceKey + ":" + pipeline
-	var acquired bool
-	if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock(hashtext($1))", lockKey).Scan(&acquired); err != nil {
-		conn.Release()
-		return nil, err
-	}
-	if !acquired {
-		conn.Release()
-		return nil, fmt.Errorf("ingestion pipeline already running: %s/%s", sourceKey, pipeline)
-	}
-	return func() {
-		_, _ = conn.Exec(context.Background(), "SELECT pg_advisory_unlock(hashtext($1))", lockKey)
-		conn.Release()
-	}, nil
-}
-
-func obvLoadCursor(ctx context.Context, pool *pgxpool.Pool, sourceKey, pipeline string, target any) (bool, error) {
-	var raw []byte
-	err := pool.QueryRow(ctx, `SELECT cursor FROM source_cursors WHERE source_key = $1 AND pipeline = $2`, sourceKey, pipeline).Scan(&raw)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return true, json.Unmarshal(raw, target)
-}
-
-func obvSaveCursor(ctx context.Context, pool *pgxpool.Pool, sourceKey, pipeline string, cursor any) error {
-	raw, err := json.Marshal(cursor)
-	if err != nil {
-		return err
-	}
-	_, err = pool.Exec(ctx, `
-		INSERT INTO source_cursors (source_key, pipeline, cursor, updated_at)
-		VALUES ($1, $2, $3, now())
-		ON CONFLICT (source_key, pipeline)
-		DO UPDATE SET cursor = EXCLUDED.cursor, updated_at = now()
-	`, sourceKey, pipeline, string(raw))
-	return err
-}
-
-func obvStartRun(ctx context.Context, pool *pgxpool.Pool, sourceKey, pipeline string, cursorBefore any) (int64, error) {
-	raw, err := json.Marshal(cursorBefore)
-	if err != nil {
-		return 0, err
-	}
-	var runID int64
-	err = pool.QueryRow(ctx, `
-		INSERT INTO ingestion_runs (source_key, pipeline, status, cursor_before)
-		VALUES ($1, $2, 'running', $3)
-		RETURNING id
-	`, sourceKey, pipeline, string(raw)).Scan(&runID)
-	return runID, err
-}
-
-func obvFinishRun(ctx context.Context, pool *pgxpool.Pool, runID int64, status string, cursorAfter any, seen, changed int, cursorSaved bool, stopReason, errorMessage string) error {
-	raw, err := json.Marshal(cursorAfter)
-	if err != nil {
-		return err
-	}
-	_, err = pool.Exec(ctx, `
-		UPDATE ingestion_runs
-		SET status = $2, cursor_after = $3, records_seen = $4, records_changed = $5,
-		    error_message = $6, cursor_saved = $7, stop_reason = $8, finished_at = now()
-		WHERE id = $1
-	`, runID, status, string(raw), seen, changed, nullIfEmpty(errorMessage), cursorSaved, stopReason)
-	return err
 }
 
 func nullIfEmpty(value string) *string {

@@ -41,7 +41,7 @@ func (ingest OpenBesluitvormingMotionDocumentsIngest) Run(ctx context.Context) e
 		return err
 	}
 
-	release, err := obvLock(ctx, ingest.Pool, source.SourceKey, obvDocumentsPipeline)
+	release, err := lockPipeline(ctx, ingest.Pool, source.SourceKey, obvDocumentsPipeline)
 	if err != nil {
 		return err
 	}
@@ -61,7 +61,7 @@ func (ingest OpenBesluitvormingMotionDocumentsIngest) Run(ctx context.Context) e
 		return err
 	}
 
-	runID, err := obvStartRun(ctx, ingest.Pool, source.SourceKey, obvDocumentsPipeline, map[string]any{})
+	r, err := startRun(ctx, ingest.Pool, source.SourceKey, obvDocumentsPipeline, map[string]any{})
 	if err != nil {
 		return err
 	}
@@ -75,17 +75,17 @@ func (ingest OpenBesluitvormingMotionDocumentsIngest) Run(ctx context.Context) e
 		case errors.Is(err, openbesluitvorming.ErrEntityNotFound), errors.Is(err, openbesluitvorming.ErrEntityRemoved):
 			missing++
 			if _, err := ingest.Pool.Exec(ctx, `UPDATE motions SET document_synced_at = now() WHERE motion_key = $1`, motion.MotionKey); err != nil {
-				return obvFailDocuments(ctx, ingest.Pool, runID, seen, changed, err)
+				return r.fail(ctx, map[string]any{}, seen, changed, err)
 			}
 			continue
 		case err != nil:
 			if ctx.Err() != nil {
-				return obvFailDocuments(ctx, ingest.Pool, runID, seen, changed, ctx.Err())
+				return r.fail(ctx, map[string]any{}, seen, changed, ctx.Err())
 			}
 			consecutiveErrors++
 			fmt.Printf("motion=%s fetch failed: %v\n", motion.SourceID, err)
 			if consecutiveErrors >= 5 {
-				return obvFailDocuments(ctx, ingest.Pool, runID, seen, changed, fmt.Errorf("5 consecutive fetch failures, last: %w", err))
+				return r.fail(ctx, map[string]any{}, seen, changed, fmt.Errorf("5 consecutive fetch failures, last: %w", err))
 			}
 			continue
 		}
@@ -99,7 +99,7 @@ func (ingest OpenBesluitvormingMotionDocumentsIngest) Run(ctx context.Context) e
 		}
 		bullets, recordChanged, err := ingest.storeText(ctx, source, motion, text, signatures)
 		if err != nil {
-			return obvFailDocuments(ctx, ingest.Pool, runID, seen, changed, err)
+			return r.fail(ctx, map[string]any{}, seen, changed, err)
 		}
 		if recordChanged {
 			changed++
@@ -113,11 +113,11 @@ func (ingest OpenBesluitvormingMotionDocumentsIngest) Run(ctx context.Context) e
 		}
 	}
 
-	if err := obvFinishRun(ctx, ingest.Pool, runID, "succeeded", map[string]any{}, seen, changed, false, "complete", ""); err != nil {
+	if err := r.succeed(ctx, map[string]any{}, seen, changed, false, "complete"); err != nil {
 		return err
 	}
 	fmt.Printf("motion documents complete source=%s run_id=%d fetched=%d with_bullets=%d missing=%d changed=%d elapsed=%s\n",
-		source.SourceKey, runID, seen, withBullets, missing, changed, time.Since(started).Round(time.Second))
+		source.SourceKey, r.ID, seen, withBullets, missing, changed, time.Since(started).Round(time.Second))
 	return nil
 }
 
@@ -287,9 +287,4 @@ func (ingest OpenBesluitvormingMotionDocumentsIngest) reparse(ctx context.Contex
 	}
 	fmt.Printf("reparse complete source=%s texts=%d with_bullets=%d\n", source.SourceKey, len(texts), withBullets)
 	return nil
-}
-
-func obvFailDocuments(ctx context.Context, pool *pgxpool.Pool, runID int64, seen, changed int, err error) error {
-	_ = obvFinishRun(ctx, pool, runID, "failed", map[string]any{}, seen, changed, false, "error", err.Error())
-	return err
 }

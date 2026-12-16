@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -35,44 +34,39 @@ type TweedeKamerPartyLogoIngest struct {
 }
 
 func (ingest TweedeKamerPartyLogoIngest) Run(ctx context.Context) error {
-	releaseLock, err := acquirePipelineLock(ctx, ingest.Pool, partyLogosPipeline)
+	release, err := lockPipeline(ctx, ingest.Pool, tweedeKamerSourceKey, partyLogosPipeline)
 	if err != nil {
 		return err
 	}
-	defer releaseLock()
+	defer release()
 
-	runID, err := startPipelineRun(ctx, ingest.Pool, partyLogosPipeline)
+	r, err := startRun(ctx, ingest.Pool, tweedeKamerSourceKey, partyLogosPipeline, Cursor{})
 	if err != nil {
-		return err
-	}
-
-	fail := func(err error, seen int, changed int) error {
-		_ = finishPipelineRun(ctx, ingest.Pool, runID, partyLogosPipeline, "failed", seen, changed, false, "error", err.Error())
 		return err
 	}
 
 	available, err := ingest.logoAvailability(ctx)
 	if err != nil {
-		return fail(err, 0, 0)
+		return r.fail(ctx, Cursor{}, 0, 0, err)
 	}
 
 	candidates, err := ingest.candidates(ctx)
 	if err != nil {
-		return fail(err, 0, 0)
+		return r.fail(ctx, Cursor{}, 0, 0, err)
 	}
 
-	seen, changed, failures := ingest.process(ctx, candidates, available)
-	if ctx.Err() != nil {
-		return fail(ctx.Err(), seen, changed)
+	seen, changed, failures, err := ingest.process(ctx, candidates, available)
+	if err != nil {
+		return r.fail(ctx, Cursor{}, seen, changed, err)
 	}
 
-	if err := finishPipelineRun(ctx, ingest.Pool, runID, partyLogosPipeline, "succeeded", seen, changed, false, "complete", ""); err != nil {
+	if err := r.succeed(ctx, Cursor{}, seen, changed, false, "complete"); err != nil {
 		return err
 	}
 
 	fmt.Printf(
 		"party logo backfill complete run_id=%d candidates=%d seen=%d stored=%d failed=%d with_logo_upstream=%d\n",
-		runID, len(candidates), seen, changed, failures, len(available),
+		r.ID, len(candidates), seen, changed, failures, len(available),
 	)
 	return nil
 }
@@ -138,67 +132,38 @@ func (ingest TweedeKamerPartyLogoIngest) candidates(ctx context.Context) ([]part
 	return candidates, rows.Err()
 }
 
+type partyLogoResult struct {
+	candidate partyLogoCandidate
+	outcome   string
+	stored    bool
+	err       error
+}
+
+// process keeps going past a failed logo: each one only decorates its party.
 func (ingest TweedeKamerPartyLogoIngest) process(
 	ctx context.Context,
 	candidates []partyLogoCandidate,
 	available map[string]bool,
-) (int, int, int) {
-	if len(candidates) == 0 {
-		return 0, 0, 0
-	}
-
-	workerCount := ingest.Concurrency
-	if workerCount <= 0 {
-		workerCount = 4
-	}
-	if workerCount > len(candidates) {
-		workerCount = len(candidates)
-	}
-
-	jobs := make(chan partyLogoCandidate)
-	var mutex sync.Mutex
+) (int, int, int, error) {
 	seen, changed, failures := 0, 0, 0
-
-	var wg sync.WaitGroup
-	for range workerCount {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for candidate := range jobs {
-				outcome, stored, err := ingest.storeLogo(ctx, candidate, available[candidate.SourceID])
-
-				mutex.Lock()
-				seen++
-				if stored {
-					changed++
-				}
-				if err != nil {
-					failures++
-				}
-				mutex.Unlock()
-
-				if err != nil {
-					fmt.Printf("party=%s outcome=error error=%v\n", candidate.SourceID, err)
-					continue
-				}
-				fmt.Printf("party=%s outcome=%s\n", candidate.SourceID, outcome)
-			}
-		}()
+	store := func(ctx context.Context, candidate partyLogoCandidate) partyLogoResult {
+		outcome, stored, err := ingest.storeLogo(ctx, candidate, available[candidate.SourceID])
+		return partyLogoResult{candidate, outcome, stored, err}
 	}
-
-	for _, candidate := range candidates {
-		select {
-		case jobs <- candidate:
-		case <-ctx.Done():
-			close(jobs)
-			wg.Wait()
-			return seen, changed, failures
+	err := parallel(ctx, candidates, ingest.Concurrency, store, func(result partyLogoResult) error {
+		seen++
+		if result.stored {
+			changed++
 		}
-	}
-	close(jobs)
-	wg.Wait()
-
-	return seen, changed, failures
+		if result.err != nil {
+			failures++
+			fmt.Printf("party=%s outcome=error error=%v\n", result.candidate.SourceID, result.err)
+			return nil
+		}
+		fmt.Printf("party=%s outcome=%s\n", result.candidate.SourceID, result.outcome)
+		return nil
+	})
+	return seen, changed, failures, err
 }
 
 func (ingest TweedeKamerPartyLogoIngest) storeLogo(

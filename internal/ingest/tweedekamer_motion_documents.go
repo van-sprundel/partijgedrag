@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -37,13 +36,13 @@ type TweedeKamerMotionDocumentsIngest struct {
 }
 
 func (ingest TweedeKamerMotionDocumentsIngest) Run(ctx context.Context) error {
-	releaseLock, err := acquirePipelineLock(ctx, ingest.Pool, motionDocumentsPipeline)
+	release, err := lockPipeline(ctx, ingest.Pool, tweedeKamerSourceKey, motionDocumentsPipeline)
 	if err != nil {
 		return err
 	}
-	defer releaseLock()
+	defer release()
 
-	runID, err := startPipelineRun(ctx, ingest.Pool, motionDocumentsPipeline)
+	r, err := startRun(ctx, ingest.Pool, tweedeKamerSourceKey, motionDocumentsPipeline, Cursor{})
 	if err != nil {
 		return err
 	}
@@ -52,26 +51,22 @@ func (ingest TweedeKamerMotionDocumentsIngest) Run(ctx context.Context) error {
 	proposedAfter := ingest.proposedAfter()
 	pendingBefore, err := ingest.pendingCount(ctx, resyncBefore, proposedAfter)
 	if err != nil {
-		_ = finishPipelineRun(ctx, ingest.Pool, runID, motionDocumentsPipeline, "failed", 0, 0, false, "error", err.Error())
-		return err
+		return r.fail(ctx, Cursor{}, 0, 0, err)
 	}
 
 	motions, err := ingest.motionCandidates(ctx, resyncBefore, proposedAfter)
 	if err != nil {
-		_ = finishPipelineRun(ctx, ingest.Pool, runID, motionDocumentsPipeline, "failed", 0, 0, false, "error", err.Error())
-		return err
+		return r.fail(ctx, Cursor{}, 0, 0, err)
 	}
 
 	recordsSeen, recordsChanged, err := ingest.processMotionCandidates(ctx, motions)
 	if err != nil {
-		_ = finishPipelineRun(ctx, ingest.Pool, runID, motionDocumentsPipeline, "failed", recordsSeen, recordsChanged, false, "error", err.Error())
-		return err
+		return r.fail(ctx, Cursor{}, recordsSeen, recordsChanged, err)
 	}
 
 	pendingAfter, err := ingest.pendingCount(ctx, resyncBefore, proposedAfter)
 	if err != nil {
-		_ = finishPipelineRun(ctx, ingest.Pool, runID, motionDocumentsPipeline, "failed", recordsSeen, recordsChanged, false, "error", err.Error())
-		return err
+		return r.fail(ctx, Cursor{}, recordsSeen, recordsChanged, err)
 	}
 
 	// Blank retries keep motions eligible across runs, so pendingAfter no
@@ -81,11 +76,11 @@ func (ingest TweedeKamerMotionDocumentsIngest) Run(ctx context.Context) error {
 		stopReason = "batch_limit"
 	}
 
-	if err := finishPipelineRun(ctx, ingest.Pool, runID, motionDocumentsPipeline, "succeeded", recordsSeen, recordsChanged, false, stopReason, ""); err != nil {
+	if err := r.succeed(ctx, Cursor{}, recordsSeen, recordsChanged, false, stopReason); err != nil {
 		return err
 	}
 
-	fmt.Printf("motion document batch complete run_id=%d motions=%d seen=%d changed=%d pending_before=%d pending_after=%d stop=%s\n", runID, len(motions), recordsSeen, recordsChanged, pendingBefore, pendingAfter, stopReason)
+	fmt.Printf("motion document batch complete run_id=%d motions=%d seen=%d changed=%d pending_before=%d pending_after=%d stop=%s\n", r.ID, len(motions), recordsSeen, recordsChanged, pendingBefore, pendingAfter, stopReason)
 	return nil
 }
 
@@ -98,79 +93,19 @@ type motionDocumentResult struct {
 }
 
 func (ingest TweedeKamerMotionDocumentsIngest) processMotionCandidates(ctx context.Context, motions []motionDocumentCandidate) (int, int, error) {
-	if len(motions) == 0 {
-		return 0, 0, nil
-	}
-
-	workerCount := ingest.Concurrency
-	if workerCount <= 0 {
-		workerCount = 4
-	}
-	if workerCount > 16 {
-		workerCount = 16
-	}
-	if workerCount > len(motions) {
-		workerCount = len(motions)
-	}
-
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
-	jobs := make(chan motionDocumentCandidate)
-	results := make(chan motionDocumentResult)
-	var wg sync.WaitGroup
-
-	for range workerCount {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for motion := range jobs {
-				result := ingest.processMotionCandidate(ctx, motion)
-				select {
-				case results <- result:
-				case <-ctx.Done():
-					return
-				}
-				if result.err != nil {
-					cancel()
-					return
-				}
-			}
-		}()
-	}
-
-	go func() {
-		defer close(jobs)
-		for _, motion := range motions {
-			select {
-			case jobs <- motion:
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
-
-	go func() {
-		wg.Wait()
-		close(results)
-	}()
-
-	recordsSeen := 0
-	recordsChanged := 0
-	var firstErr error
-	for result := range results {
+	recordsSeen, recordsChanged := 0, 0
+	err := parallel(ctx, motions, ingest.Concurrency, ingest.processMotionCandidate, func(result motionDocumentResult) error {
 		recordsSeen++
 		if result.changed {
 			recordsChanged++
 		}
-		if result.err != nil && firstErr == nil {
-			firstErr = result.err
-			continue
+		if result.err != nil {
+			return result.err
 		}
 		fmt.Printf("motion=%s outcome=%s bullets=%d\n", result.motion.MotionKey, result.outcome, result.bullets)
-	}
-
-	return recordsSeen, recordsChanged, firstErr
+		return nil
+	})
+	return recordsSeen, recordsChanged, err
 }
 
 func (ingest TweedeKamerMotionDocumentsIngest) processMotionCandidate(ctx context.Context, motion motionDocumentCandidate) motionDocumentResult {
