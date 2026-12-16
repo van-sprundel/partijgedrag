@@ -127,7 +127,7 @@ func (ingest TweedeKamerMotionDocumentsIngest) processMotionCandidate(ctx contex
 	xmlData, err := ingest.Documents.FetchDocument(ctx, documentURL)
 	if errors.Is(err, officielebekendmakingen.ErrNotFound) {
 		result.outcome = "not_published"
-		result.changed, result.err = ingest.storeUnpublished(ctx, motion, documentURL)
+		result.changed, result.err = ingest.storeUnpublished(ctx, motion)
 		return result
 	}
 	if err != nil {
@@ -241,15 +241,17 @@ func (ingest TweedeKamerMotionDocumentsIngest) storeResult(ctx context.Context, 
 	return changed, nil
 }
 
-func (ingest TweedeKamerMotionDocumentsIngest) storeUnpublished(ctx context.Context, motion motionDocumentCandidate, documentURL string) (bool, error) {
+// storeUnpublished leaves no url to link: officielebekendmakingen 404s until it publishes.
+func (ingest TweedeKamerMotionDocumentsIngest) storeUnpublished(ctx context.Context, motion motionDocumentCandidate) (bool, error) {
 	tag, err := ingest.Pool.Exec(ctx, `
 		UPDATE motions
-		SET document_url = $2,
+		SET document_url = NULL,
 		    document_synced_at = now(),
 		    updated_at = now()
 		WHERE motion_key = $1
-		  AND document_url IS DISTINCT FROM $2
-	`, motion.MotionKey, documentURL)
+		  AND bullet_points IS NULL
+		  AND document_url IS NOT NULL
+	`, motion.MotionKey)
 	if err != nil {
 		return false, err
 	}
