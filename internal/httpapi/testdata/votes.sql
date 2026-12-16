@@ -36,3 +36,11 @@ FROM (VALUES
  ('15','same','D66','Tegen',false,false), ('16','same','VVD','Voor',false,false),
  ('17','same','CDA','Voor',false,false)
 ) AS v(id,motion,party,vote,mistake,deleted);
+
+INSERT INTO parties(party_key,source_key,jurisdiction_key,source_id,short_name,active_from)
+VALUES ('limburg:obv-1','limburg','nl-provincie-limburg','obv-1','PvdL','2020-01-01'),
+       ('limburg:obv-2','limburg','nl-provincie-limburg','obv-2','GroenLinks Limburg','2020-01-01');
+INSERT INTO votes(vote_key,source_key,motion_key,decision_key,source_id,party_source_id,
+                  party_name,vote_type,party_size,mistake,source_deleted)
+VALUES ('l1','limburg','local','local','l1','obv-1','Fractie PvdL','Voor',3,false,false),
+       ('l2','limburg','local','local','l2','obv-2','Fractie GroenLinks Limburg','Voor',2,false,false);

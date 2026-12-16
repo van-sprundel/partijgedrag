@@ -133,9 +133,9 @@ func loadPartyLikenessForParty(ctx context.Context, pool *pgxpool.Pool, jurisdic
 		FROM party_positions pp1
 		JOIN party_positions pp2 ON pp2.motion_key = pp1.motion_key
 		                        AND pp2.party_source_id <> $2
-		LEFT JOIN parties party1 ON party1.source_key = 'tweedekamer-odata-v2'
+		LEFT JOIN parties party1 ON party1.jurisdiction_key = $1
 		                         AND party1.source_id = $2
-		LEFT JOIN parties party2 ON party2.source_key = 'tweedekamer-odata-v2'
+		LEFT JOIN parties party2 ON party2.jurisdiction_key = $1
 		                         AND party2.source_id = pp2.party_source_id
 		WHERE pp1.party_source_id = $2
 		GROUP BY pp2.party_source_id,

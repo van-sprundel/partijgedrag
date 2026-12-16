@@ -179,9 +179,9 @@ func LoadPartyLikeness(ctx context.Context, pool *pgxpool.Pool, options PartyLik
 		       ps.same_votes,
 		       ROUND((ps.same_votes::numeric / ps.common_motions::numeric) * 100, 2)::float8 AS similarity
 		FROM pair_stats ps
-		LEFT JOIN parties party1 ON party1.source_key = 'tweedekamer-odata-v2'
+		LEFT JOIN parties party1 ON party1.jurisdiction_key = $1
 		                         AND party1.source_id = ps.party1_source_id
-		LEFT JOIN parties party2 ON party2.source_key = 'tweedekamer-odata-v2'
+		LEFT JOIN parties party2 ON party2.jurisdiction_key = $1
 		                         AND party2.source_id = ps.party2_source_id
 		ORDER BY similarity DESC, common_motions DESC, party1_name, party2_name
 	`, jurisdiction, options.DateFrom, options.DateTo, 1)
