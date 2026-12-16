@@ -7,6 +7,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"partijgedrag/internal/politics"
 )
 
 type Signatures struct {
@@ -22,7 +24,7 @@ var nationalParties = []string{
 var (
 	groupPrefix = regexp.MustCompile(`(?i)^(?:fractie|lijst|raadsleden|groep)\s+`)
 	camelCase   = regexp.MustCompile(`(\p{Ll})(\p{Lu})`)
-	askPreamble = regexp.MustCompile(`(?i)^(?:verzoekt|vraagt|draagt|roept|geeft|verzoeken|vragen|dragen|roepen|geven|spreekt uit|spreken uit|constaterende|overwegende)(?:\s+(?:het|de)\s+\pL+)?(?:\s+(?:op|opdracht))?(?:\s+om)?\b`)
+	askPreamble = regexp.MustCompile(`(?i)^(?:` + politics.AskVerbs + `|spreekt uit|spreken uit|constaterende|overwegende)(?:\s+(?:het|de)\s+\pL+)?(?:\s+(?:op|opdracht))?(?:\s+om)?\b`)
 )
 
 var stampWords = map[string]bool{"voor": true, "tegen": true}

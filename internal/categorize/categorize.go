@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"partijgedrag/internal/cache"
+	"partijgedrag/internal/politics"
 )
 
 type Category struct {
@@ -251,7 +252,7 @@ type motionText struct {
 	BulletPoints []string
 }
 
-var askBullet = regexp.MustCompile(`(?i)^\s*(verzoekt|vraagt|draagt|roept|geeft|verzoeken|vragen|dragen|roepen|geven)\b`)
+var askBullet = regexp.MustCompile(`(?i)^\s*(` + politics.AskVerbs + `)\b`)
 
 // match splits a motion into what it asks (title and requests) and why (the
 // considerations). Kamer motions have no text here: title and subject.

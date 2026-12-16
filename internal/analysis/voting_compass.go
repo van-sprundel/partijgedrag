@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"partijgedrag/internal/cache"
+	"partijgedrag/internal/politics"
 )
 
 type VotingCompassPosition struct {
@@ -43,7 +44,7 @@ type VotingCompassOptions struct {
 
 const longAskChars = 350
 
-const AskBulletPattern = `^(verzoekt|vraagt|draagt|roept|geeft|verzoeken|vragen|dragen|roepen|geven)\M`
+const AskBulletPattern = `^(` + politics.AskVerbs + `)\M`
 
 func LoadVotingCompassMotions(ctx context.Context, pool *pgxpool.Pool, options VotingCompassOptions) ([]VotingCompassMotion, error) {
 	jurisdiction := options.Jurisdiction
