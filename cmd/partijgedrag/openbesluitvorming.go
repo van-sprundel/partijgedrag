@@ -2,14 +2,13 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"strings"
 	"time"
 
-	"partijgedrag/internal/categorize"
+	"partijgedrag/internal/cache"
 	"partijgedrag/internal/config"
 	"partijgedrag/internal/db"
 	"partijgedrag/internal/ingest"
@@ -83,59 +82,17 @@ func runSyncOpenBesluitvorming(ctx context.Context, cfg config.Config, database 
 		fmt.Println("no councils configured: pass --source or set OPENBESLUITVORMING_SOURCES")
 		return nil
 	}
-	return syncOpenBesluitvorming(ctx, cfg, database, keys, *documentLimit)
+	return openBesluitvormingSync(cfg, database, keys, *documentLimit).Run(ctx)
 }
 
-func syncOpenBesluitvorming(ctx context.Context, cfg config.Config, database *db.DB, sources []string, documentLimit int) error {
-	lastRunID := lastIngestionRunID(ctx, database)
-	categorized := false
-	client := openbesluitvorming.NewClient(cfg.OpenBesluitvormingBaseURL)
-	var failures []error
-	for _, source := range sources {
-		source = strings.TrimSpace(source)
-		if source == "" {
-			continue
-		}
-		if err := (ingest.OpenBesluitvormingMotionIngest{
-			Pool: database.Pool, Client: client, Source: source, PageSize: 1000,
-		}).Run(ctx); err != nil {
-			failures = append(failures, fmt.Errorf("%s motions: %w", source, err))
-			continue
-		}
-		if documentLimit > 0 {
-			if err := (ingest.OpenBesluitvormingMotionDocumentsIngest{
-				Pool: database.Pool, Client: client, Source: source, Limit: documentLimit,
-			}).Run(ctx); err != nil {
-				failures = append(failures, fmt.Errorf("%s motion documents: %w", source, err))
-				continue
-			}
-		}
-		assigned, err := categorizeOpenBesluitvorming(ctx, database, source)
-		if err != nil {
-			failures = append(failures, fmt.Errorf("%s categorize: %w", source, err))
-		}
-		categorized = categorized || assigned
+func openBesluitvormingSync(cfg config.Config, database *db.DB, sources []string, documentLimit int) ingest.OpenBesluitvormingSync {
+	return ingest.OpenBesluitvormingSync{
+		Pool:          database.Pool,
+		Client:        openbesluitvorming.NewClient(cfg.OpenBesluitvormingBaseURL),
+		Sources:       sources,
+		DocumentLimit: documentLimit,
+		OnDataChanged: cache.Global().Invalidate,
 	}
-	invalidateCacheIfChanged(ctx, database, lastRunID, categorized)
-	return errors.Join(failures...)
-}
-
-// categorizeOpenBesluitvorming assigns themes to a source's new motions.
-// Gemeenten have no themes yet, which is not an error.
-func categorizeOpenBesluitvorming(ctx context.Context, database *db.DB, source string) (bool, error) {
-	jurisdiction, err := ingest.OpenBesluitvormingJurisdictionKey(ctx, database.Pool, source)
-	if err != nil {
-		return false, err
-	}
-	stats, err := categorize.Run(ctx, database.Pool, categorize.Options{Jurisdiction: jurisdiction})
-	if errors.Is(err, categorize.ErrNoCategories) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	fmt.Printf("categorize complete jurisdiction=%s seen=%d matched=%d assignments=%d\n", jurisdiction, stats.MotionsSeen, stats.MotionsMatched, stats.Assignments)
-	return stats.Assignments > 0, nil
 }
 
 func runStatusOpenBesluitvorming(ctx context.Context, database *db.DB, args []string) error {

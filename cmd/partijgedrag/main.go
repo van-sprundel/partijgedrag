@@ -465,53 +465,39 @@ func runSync(ctx context.Context, cfg config.Config, database *db.DB, args []str
 		return fmt.Errorf("sync has nothing to do when --skip-parties, --skip-motions, --skip-motion-votes, --skip-motion-documents, and --skip-categorize are set")
 	}
 
-	return syncTweedeKamer(ctx, cfg, database, tweedeKamerSyncSettings{
-		PartyMaxPages:             *partyMaxPages,
-		PartyBatchSize:            *partyBatchSize,
-		PartyLogoConcurrency:      *partyLogoConcurrency,
-		MotionMaxPages:            *motionMaxPages,
-		MotionBatchSize:           *motionBatchSize,
-		MotionVoteLimit:           *motionVoteLimit,
-		MotionVoteConcurrency:     *motionVoteConcurrency,
-		MotionVoteResyncAfter:     *motionVoteResyncAfter,
-		MotionVoteResyncGrace:     *motionVoteResyncGrace,
-		MotionVoteUnsettledGrace:  *motionVoteUnsettledGrace,
-		MotionDocumentLimit:       *motionDocumentLimit,
-		MotionDocumentConcurrency: *motionDocumentConcurrency,
-		MotionDocumentResyncAfter: *motionDocumentResyncAfter,
-		MotionDocumentResyncGrace: *motionDocumentResyncGrace,
-		SkipParties:               *skipParties,
-		SkipMotions:               *skipMotions,
-		SkipMotionVotes:           *skipMotionVotes,
-		SkipMotionDocuments:       *skipMotionDocuments,
-		SkipCategorize:            *skipCategorize,
-	})
+	sync := tweedeKamerSync(cfg, database)
+	sync.PartyMaxPages = *partyMaxPages
+	sync.PartyBatchSize = *partyBatchSize
+	sync.PartyLogoConcurrency = *partyLogoConcurrency
+	sync.MotionMaxPages = *motionMaxPages
+	sync.MotionBatchSize = *motionBatchSize
+	sync.MotionVoteLimit = *motionVoteLimit
+	sync.MotionVoteConcurrency = *motionVoteConcurrency
+	sync.MotionVoteResyncAfter = *motionVoteResyncAfter
+	sync.MotionVoteResyncGrace = *motionVoteResyncGrace
+	sync.MotionVoteUnsettledGrace = *motionVoteUnsettledGrace
+	sync.MotionDocumentLimit = *motionDocumentLimit
+	sync.MotionDocumentConcurrency = *motionDocumentConcurrency
+	sync.MotionDocumentResyncAfter = *motionDocumentResyncAfter
+	sync.MotionDocumentResyncGrace = *motionDocumentResyncGrace
+	sync.SkipParties = *skipParties
+	sync.SkipMotions = *skipMotions
+	sync.SkipMotionVotes = *skipMotionVotes
+	sync.SkipMotionDocuments = *skipMotionDocuments
+	sync.SkipCategorize = *skipCategorize
+	return sync.Run(ctx)
 }
 
-type tweedeKamerSyncSettings struct {
-	PartyMaxPages             int
-	PartyBatchSize            int
-	PartyLogoConcurrency      int
-	MotionMaxPages            int
-	MotionBatchSize           int
-	MotionVoteLimit           int
-	MotionVoteConcurrency     int
-	MotionVoteResyncAfter     time.Duration
-	MotionVoteResyncGrace     time.Duration
-	MotionVoteUnsettledGrace  time.Duration
-	MotionDocumentLimit       int
-	MotionDocumentConcurrency int
-	MotionDocumentResyncAfter time.Duration
-	MotionDocumentResyncGrace time.Duration
-	SkipParties               bool
-	SkipMotions               bool
-	SkipMotionVotes           bool
-	SkipMotionDocuments       bool
-	SkipCategorize            bool
-}
-
-func defaultSyncSettings(cfg config.Config) tweedeKamerSyncSettings {
-	return tweedeKamerSyncSettings{
+// tweedeKamerSync is the sync the scheduler runs; the sync command overrides
+// its settings from flags.
+func tweedeKamerSync(cfg config.Config, database *db.DB) ingest.TweedeKamerSync {
+	return ingest.TweedeKamerSync{
+		Pool:                      database.Pool,
+		Client:                    tweedekamer.NewClient(cfg.TweedeKamerODataBaseURL),
+		Documents:                 officielebekendmakingen.NewClient(),
+		InitialSince:              cfg.TweedeKamerInitialSince,
+		CursorOverlap:             cfg.CursorOverlap,
+		OnDataChanged:             cache.Global().Invalidate,
 		PartyMaxPages:             cfg.TweedeKamerMaxPages,
 		PartyBatchSize:            cfg.TweedeKamerBatchSize,
 		PartyLogoConcurrency:      4,
@@ -527,154 +513,21 @@ func defaultSyncSettings(cfg config.Config) tweedeKamerSyncSettings {
 	}
 }
 
-func syncTweedeKamer(ctx context.Context, cfg config.Config, database *db.DB, settings tweedeKamerSyncSettings) error {
-	lastRunID := lastIngestionRunID(ctx, database)
-	categorized := false
-	defer func() { invalidateCacheIfChanged(ctx, database, lastRunID, categorized) }()
-	client := tweedekamer.NewClient(cfg.TweedeKamerODataBaseURL)
-	if !settings.SkipParties {
-		fmt.Println("sync step=parties")
-		job := ingest.TweedeKamerPartyIngest{
-			Pool:          database.Pool,
-			Client:        client,
-			BatchSize:     settings.PartyBatchSize,
-			MaxPages:      settings.PartyMaxPages,
-			InitialSince:  cfg.TweedeKamerInitialSince,
-			CursorOverlap: cfg.CursorOverlap,
-		}
-		if err := job.Run(ctx); err != nil {
-			return err
-		}
-
-		// Logos only decorate the party pages, and only parties missing one cost
-		// a request, so a failure here must not hold up the motions and votes
-		// that the site actually depends on.
-		fmt.Println("sync step=party-logos")
-		logos := ingest.TweedeKamerPartyLogoIngest{
-			Pool:        database.Pool,
-			Client:      client,
-			BatchSize:   settings.PartyBatchSize,
-			Concurrency: settings.PartyLogoConcurrency,
-		}
-		if err := logos.Run(ctx); err != nil {
-			if ctx.Err() != nil {
-				return err
-			}
-			fmt.Printf("sync step=party-logos failed, continuing: %v\n", err)
-		}
-	}
-
-	if !settings.SkipMotions {
-		fmt.Println("sync step=motions")
-		job := ingest.TweedeKamerMotionIngest{
-			Pool:          database.Pool,
-			Client:        client,
-			BatchSize:     settings.MotionBatchSize,
-			MaxPages:      settings.MotionMaxPages,
-			InitialSince:  cfg.TweedeKamerInitialSince,
-			CursorOverlap: cfg.CursorOverlap,
-		}
-		if err := job.Run(ctx); err != nil {
-			return err
-		}
-	}
-
-	if !settings.SkipMotionVotes {
-		fmt.Println("sync step=motion-votes")
-		job := ingest.TweedeKamerMotionVotesIngest{
-			Pool:           database.Pool,
-			Client:         client,
-			Limit:          settings.MotionVoteLimit,
-			Concurrency:    settings.MotionVoteConcurrency,
-			ResyncAfter:    settings.MotionVoteResyncAfter,
-			ResyncGrace:    settings.MotionVoteResyncGrace,
-			UnsettledGrace: settings.MotionVoteUnsettledGrace,
-		}
-		if err := job.Run(ctx); err != nil {
-			return err
-		}
-	}
-
-	if !settings.SkipMotionDocuments {
-		fmt.Println("sync step=motion-documents")
-		job := ingest.TweedeKamerMotionDocumentsIngest{
-			Pool:        database.Pool,
-			Client:      client,
-			Documents:   officielebekendmakingen.NewClient(),
-			Limit:       settings.MotionDocumentLimit,
-			Concurrency: settings.MotionDocumentConcurrency,
-			ResyncAfter: settings.MotionDocumentResyncAfter,
-			ResyncGrace: settings.MotionDocumentResyncGrace,
-		}
-		if err := job.Run(ctx); err != nil {
-			return err
-		}
-	}
-
-	if !settings.SkipCategorize {
-		fmt.Println("sync step=categorize")
-		stats, err := categorize.Run(ctx, database.Pool, categorize.Options{})
-		if err != nil {
-			return err
-		}
-		fmt.Printf("categorize complete seen=%d matched=%d assignments=%d\n", stats.MotionsSeen, stats.MotionsMatched, stats.Assignments)
-		categorized = stats.Assignments > 0
-	}
-
-	fmt.Println("sync complete source=tweedekamer")
-	return nil
-}
-
-func lastIngestionRunID(ctx context.Context, database *db.DB) int64 {
-	var id int64
-	if err := database.Pool.QueryRow(ctx, `SELECT COALESCE(max(id), 0) FROM ingestion_runs`).Scan(&id); err != nil {
-		return -1
-	}
-	return id
-}
-
-func invalidateCacheIfChanged(ctx context.Context, database *db.DB, afterRunID int64, extra bool) {
-	changed := extra
-	if !changed {
-		err := database.Pool.QueryRow(ctx, `
-			SELECT EXISTS (SELECT 1 FROM ingestion_runs WHERE id > $1 AND records_changed > 0)
-		`, afterRunID).Scan(&changed)
-		if err != nil {
-			changed = true
-		}
-	}
-	if changed {
-		cache.Global().Invalidate()
-	}
-}
-
 // runPeriodicSync keeps the data fresh from inside the serve process, since the
-// production deployment is a single container with no external cron. The first
-// run starts shortly after boot; pipeline advisory locks prevent overlap with
-// manual syncs.
+// production deployment is a single container with no external cron. Pipeline
+// advisory locks prevent overlap with manual syncs.
 func runPeriodicSync(ctx context.Context, cfg config.Config, database *db.DB) {
-	timer := time.NewTimer(time.Minute)
-	defer timer.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-timer.C:
-		}
-
+	ingest.Every(ctx, time.Minute, cfg.SyncInterval, func(ctx context.Context) {
 		fmt.Printf("periodic sync start interval=%s\n", cfg.SyncInterval)
-		if err := syncTweedeKamer(ctx, cfg, database, defaultSyncSettings(cfg)); err != nil && ctx.Err() == nil {
+		if err := tweedeKamerSync(cfg, database).Run(ctx); err != nil && ctx.Err() == nil {
 			fmt.Fprintf(os.Stderr, "periodic sync failed: %v\n", err)
 		}
 		if len(cfg.OpenBesluitvormingSources) > 0 && ctx.Err() == nil {
-			if err := syncOpenBesluitvorming(ctx, cfg, database, cfg.OpenBesluitvormingSources, cfg.SyncMotionDocumentLimit); err != nil && ctx.Err() == nil {
+			if err := openBesluitvormingSync(cfg, database, cfg.OpenBesluitvormingSources, cfg.SyncMotionDocumentLimit).Run(ctx); err != nil && ctx.Err() == nil {
 				fmt.Fprintf(os.Stderr, "periodic council sync failed: %v\n", err)
 			}
 		}
-
-		timer.Reset(cfg.SyncInterval)
-	}
+	})
 }
 
 func runStatus(ctx context.Context, database *db.DB, args []string) error {
