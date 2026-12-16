@@ -103,3 +103,50 @@ func (period CabinetPeriod) localDates() CabinetPeriod {
 func IsNotFound(err error) bool {
 	return err == pgx.ErrNoRows
 }
+
+// SelectCabinetPeriod picks periodKey from periods, or the latest when it is empty.
+func SelectCabinetPeriod(periods []CabinetPeriod, periodKey string) (CabinetPeriod, error) {
+	for _, period := range periods {
+		if periodKey == "" || period.PeriodKey == periodKey {
+			return period, nil
+		}
+	}
+	return CabinetPeriod{}, pgx.ErrNoRows
+}
+
+func LoadSelectedCabinetPeriod(ctx context.Context, pool *pgxpool.Pool, jurisdiction, periodKey string) (CabinetPeriod, error) {
+	periods, err := LoadCabinetPeriods(ctx, pool, jurisdiction)
+	if err != nil {
+		return CabinetPeriod{}, err
+	}
+	return SelectCabinetPeriod(periods, periodKey)
+}
+
+// Window is the range of proposal dates an analysis covers.
+type Window struct {
+	PeriodKey string
+	From      *time.Time
+	To        *time.Time
+}
+
+// End is the exclusive upper bound: a custom range includes its last day.
+func (window Window) End() *time.Time {
+	if window.PeriodKey == "custom" && window.To != nil {
+		end := window.To.AddDate(0, 0, 1)
+		return &end
+	}
+	return window.To
+}
+
+// ResolveWindow returns the cabinet period periodKey (the latest when empty),
+// or for "custom" the given days.
+func ResolveWindow(ctx context.Context, pool *pgxpool.Pool, jurisdiction, periodKey string, from, to *time.Time) (Window, error) {
+	if periodKey == "custom" {
+		return Window{PeriodKey: periodKey, From: from, To: to}, nil
+	}
+	period, err := LoadSelectedCabinetPeriod(ctx, pool, jurisdiction, periodKey)
+	if err != nil {
+		return Window{}, err
+	}
+	return Window{PeriodKey: period.PeriodKey, From: &period.StartedOn, To: period.EndedOn}, nil
+}

@@ -422,7 +422,7 @@ func (server Server) partyLikeness(response http.ResponseWriter, request *http.R
 	}
 
 	minCommon := clamp(parseInt(query.Get("minCommon"), 10), 1, 1000)
-	period, err := selectedCabinetPeriod(periods, query.Get("period"))
+	period, err := analysis.SelectCabinetPeriod(periods, query.Get("period"))
 	if err != nil {
 		http.Error(response, "invalid period", http.StatusBadRequest)
 		return
@@ -488,7 +488,7 @@ func (server Server) partyComparison(response http.ResponseWriter, request *http
 		writeError(response, err)
 		return
 	}
-	period, err := selectedCabinetPeriod(periods, query.Get("period"))
+	period, err := analysis.SelectCabinetPeriod(periods, query.Get("period"))
 	if err != nil {
 		http.Error(response, "invalid period", http.StatusBadRequest)
 		return
@@ -594,7 +594,7 @@ func (server Server) partyFocus(response http.ResponseWriter, request *http.Requ
 	}
 
 	minCommon := clamp(parseInt(query.Get("minCommon"), 10), 1, 1000)
-	period, err := selectedCabinetPeriod(periods, query.Get("period"))
+	period, err := analysis.SelectCabinetPeriod(periods, query.Get("period"))
 	if err != nil {
 		http.Error(response, "invalid period", http.StatusBadRequest)
 		return
@@ -638,7 +638,7 @@ func (server Server) coalitionAnalysis(response http.ResponseWriter, request *ht
 		writeError(response, err)
 		return
 	}
-	period, err := selectedCabinetPeriod(periods, query.Get("period"))
+	period, err := analysis.SelectCabinetPeriod(periods, query.Get("period"))
 	if err != nil {
 		http.Error(response, "invalid period", http.StatusBadRequest)
 		return
@@ -681,7 +681,7 @@ func (server Server) coalitionMotions(response http.ResponseWriter, request *htt
 		writeError(response, err)
 		return
 	}
-	period, err := selectedCabinetPeriod(periods, query.Get("period"))
+	period, err := analysis.SelectCabinetPeriod(periods, query.Get("period"))
 	if err != nil {
 		http.Error(response, "invalid period", http.StatusBadRequest)
 		return
@@ -1440,21 +1440,6 @@ func coalitionMotionsURL(periodKey string, partySourceID string, partyName strin
 		query.Set("minCommon", minCommon)
 	}
 	return "/coalitie/moties?" + query.Encode()
-}
-
-func selectedCabinetPeriod(periods []analysis.CabinetPeriod, periodKey string) (analysis.CabinetPeriod, error) {
-	if periodKey == "" {
-		if len(periods) == 0 {
-			return analysis.CabinetPeriod{}, pgx.ErrNoRows
-		}
-		return periods[0], nil
-	}
-	for _, period := range periods {
-		if period.PeriodKey == periodKey {
-			return period, nil
-		}
-	}
-	return analysis.CabinetPeriod{}, pgx.ErrNoRows
 }
 
 func fallback(values ...any) string {

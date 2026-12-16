@@ -207,7 +207,7 @@ func (server Server) getCoalitionAnalysis(response http.ResponseWriter, request 
 	}
 	minCommon := clamp(parseInt(query.Get("minCommon"), 5), 1, 1000)
 
-	period, err := selectedCabinetPeriod(request.Context(), server.Pool, jurisdiction, query.Get("period"))
+	period, err := analysis.LoadSelectedCabinetPeriod(request.Context(), server.Pool, jurisdiction, query.Get("period"))
 	if err != nil {
 		if analysis.IsNotFound(err) {
 			writeJSON(response, http.StatusBadRequest, map[string]string{"error": "invalid_period"})
@@ -278,7 +278,7 @@ func (server Server) listCoalitionMotions(response http.ResponseWriter, request 
 		return
 	}
 
-	period, err := selectedCabinetPeriod(request.Context(), server.Pool, jurisdiction, query.Get("period"))
+	period, err := analysis.LoadSelectedCabinetPeriod(request.Context(), server.Pool, jurisdiction, query.Get("period"))
 	if err != nil {
 		if analysis.IsNotFound(err) {
 			writeJSON(response, http.StatusBadRequest, map[string]string{"error": "invalid_period"})
@@ -355,26 +355,20 @@ func (server Server) listPartyLikeness(response http.ResponseWriter, request *ht
 		return
 	}
 	minCommon := clamp(parseInt(query.Get("minCommon"), 10), 1, 1000)
-	periodKey := query.Get("period")
-	if periodKey != "custom" {
-		period, err := selectedCabinetPeriod(request.Context(), server.Pool, jurisdiction, periodKey)
-		if err != nil {
-			if analysis.IsNotFound(err) {
-				writeJSON(response, http.StatusBadRequest, map[string]string{"error": "invalid_period"})
-				return
-			}
-			writeError(response, err)
+	window, err := analysis.ResolveWindow(request.Context(), server.Pool, jurisdiction, query.Get("period"), dateFrom, dateTo)
+	if err != nil {
+		if analysis.IsNotFound(err) {
+			writeJSON(response, http.StatusBadRequest, map[string]string{"error": "invalid_period"})
 			return
 		}
-		periodKey = period.PeriodKey
-		dateFrom = &period.StartedOn
-		dateTo = period.EndedOn
+		writeError(response, err)
+		return
 	}
 
 	rows, err := analysis.LoadPartyLikeness(request.Context(), server.Pool, analysis.PartyLikenessOptions{
 		Jurisdiction: jurisdiction,
-		DateFrom:     dateFrom,
-		DateTo:       exclusiveEnd(periodKey, dateTo),
+		DateFrom:     window.From,
+		DateTo:       window.End(),
 		MinCommon:    minCommon,
 	})
 	if err != nil {
@@ -398,9 +392,9 @@ func (server Server) listPartyLikeness(response http.ResponseWriter, request *ht
 	writeJSON(response, http.StatusOK, map[string]any{
 		"partyLikeness": items,
 		"minCommon":     minCommon,
-		"period":        periodKey,
-		"dateFrom":      dateString(dateFrom),
-		"dateTo":        dateString(dateTo),
+		"period":        window.PeriodKey,
+		"dateFrom":      dateString(window.From),
+		"dateTo":        dateString(window.To),
 	})
 }
 
@@ -427,27 +421,21 @@ func (server Server) getPartyFocus(response http.ResponseWriter, request *http.R
 		return
 	}
 	minCommon := clamp(parseInt(query.Get("minCommon"), 10), 1, 1000)
-	periodKey := query.Get("period")
-	if periodKey != "custom" {
-		period, err := selectedCabinetPeriod(request.Context(), server.Pool, jurisdiction, periodKey)
-		if err != nil {
-			if analysis.IsNotFound(err) {
-				writeJSON(response, http.StatusBadRequest, map[string]string{"error": "invalid_period"})
-				return
-			}
-			writeError(response, err)
+	window, err := analysis.ResolveWindow(request.Context(), server.Pool, jurisdiction, query.Get("period"), dateFrom, dateTo)
+	if err != nil {
+		if analysis.IsNotFound(err) {
+			writeJSON(response, http.StatusBadRequest, map[string]string{"error": "invalid_period"})
 			return
 		}
-		periodKey = period.PeriodKey
-		dateFrom = &period.StartedOn
-		dateTo = period.EndedOn
+		writeError(response, err)
+		return
 	}
 
 	focus, err := analysis.LoadPartyFocus(request.Context(), server.Pool, analysis.PartyFocusOptions{
 		Jurisdiction:  jurisdiction,
 		PartySourceID: partySourceID,
-		DateFrom:      dateFrom,
-		DateTo:        exclusiveEnd(periodKey, dateTo),
+		DateFrom:      window.From,
+		DateTo:        window.End(),
 		MinCommon:     minCommon,
 	})
 	if err != nil {
@@ -500,9 +488,9 @@ func (server Server) getPartyFocus(response http.ResponseWriter, request *http.R
 		"categories": categories,
 		"likeness":   likeness,
 		"minCommon":  minCommon,
-		"period":     periodKey,
-		"dateFrom":   dateString(dateFrom),
-		"dateTo":     dateString(dateTo),
+		"period":     window.PeriodKey,
+		"dateFrom":   dateString(window.From),
+		"dateTo":     dateString(window.To),
 	})
 }
 
@@ -894,14 +882,6 @@ func splitListParam(value string, maxItems int) []string {
 	return items
 }
 
-func exclusiveEnd(period string, end *time.Time) *time.Time {
-	if period == "custom" && end != nil {
-		tomorrow := end.AddDate(0, 0, 1)
-		return &tomorrow
-	}
-	return end
-}
-
 func parseDate(value string) (*time.Time, error) {
 	if value == "" {
 		return nil, nil
@@ -919,20 +899,6 @@ func dateString(value *time.Time) *string {
 	}
 	formatted := value.Format("2006-01-02")
 	return &formatted
-}
-
-func selectedCabinetPeriod(ctx context.Context, pool *pgxpool.Pool, jurisdiction string, periodKey string) (analysis.CabinetPeriod, error) {
-	if periodKey != "" {
-		return analysis.LoadCabinetPeriod(ctx, pool, jurisdiction, periodKey)
-	}
-	periods, err := analysis.LoadCabinetPeriods(ctx, pool, jurisdiction)
-	if err != nil {
-		return analysis.CabinetPeriod{}, err
-	}
-	if len(periods) == 0 {
-		return analysis.CabinetPeriod{}, pgx.ErrNoRows
-	}
-	return periods[0], nil
 }
 
 func clamp(value int, minValue int, maxValue int) int {
