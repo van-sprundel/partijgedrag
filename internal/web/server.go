@@ -26,6 +26,7 @@ import (
 	"partijgedrag/internal/analysis"
 	"partijgedrag/internal/cache"
 	"partijgedrag/internal/categorize"
+	"partijgedrag/internal/guard"
 	"partijgedrag/internal/politics"
 	"partijgedrag/internal/status"
 )
@@ -68,17 +69,19 @@ type Server struct {
 	Pool      *pgxpool.Pool
 	templates map[string]*template.Template
 	dev       bool
+	guards    *guard.Guards
 }
 
-func MustNew(pool *pgxpool.Pool, dev bool) Server {
-	server, err := New(pool, dev)
+func MustNew(pool *pgxpool.Pool, guards *guard.Guards) Server {
+	server, err := New(pool, guards)
 	if err != nil {
 		panic(err)
 	}
 	return server
 }
 
-func New(pool *pgxpool.Pool, dev bool) (Server, error) {
+func New(pool *pgxpool.Pool, guards *guard.Guards) (Server, error) {
+	dev := guards.Dev
 	source := fs.FS(embedded)
 	if dev {
 		if _, err := os.Stat(diskRoot + "/templates"); err != nil {
@@ -100,10 +103,12 @@ func New(pool *pgxpool.Pool, dev bool) (Server, error) {
 		Pool:      pool,
 		templates: templates,
 		dev:       dev,
+		guards:    guards,
 	}, nil
 }
 
 func (server Server) Register(mux *http.ServeMux) {
+	cached, heavy := server.guards.Cached, server.guards.Heavy
 	var staticFS http.Handler
 	if server.dev {
 		staticFS = http.StripPrefix("/static/", http.FileServer(http.Dir(diskRoot+"/static")))
@@ -124,32 +129,32 @@ func (server Server) Register(mux *http.ServeMux) {
 	}))
 
 	mux.HandleFunc("GET /robots.txt", serveRobots)
-	mux.HandleFunc("GET /", server.cached(cache.PolicyDynamic, server.home))
-	mux.HandleFunc("GET /over", server.cached(cache.PolicyDynamic, server.about))
+	mux.HandleFunc("GET /", cached(cache.PolicyDynamic, server.home))
+	mux.HandleFunc("GET /over", cached(cache.PolicyDynamic, server.about))
 	mux.HandleFunc("GET /partijen/{sourceID}/logo", server.partyLogo)
-	mux.HandleFunc("GET /partijgelijkenis", server.cached(cache.PolicyDynamic, Heavy(server.partyLikeness)))
-	mux.HandleFunc("GET /partijgelijkenis/vergelijk", server.cached(cache.PolicyDynamic, Heavy(server.partyComparison)))
-	mux.HandleFunc("GET /partijfocus", server.cached(cache.PolicyDynamic, Heavy(server.partyFocus)))
-	mux.HandleFunc("GET /coalitie", server.cached(cache.PolicyDynamic, Heavy(server.coalitionAnalysis)))
-	mux.HandleFunc("GET /coalitie/moties", server.cached(cache.PolicyDynamic, Heavy(server.coalitionMotions)))
-	mux.HandleFunc("GET /stemwijzer", server.cached(cache.PolicyDynamic, Heavy(server.votingCompass)))
-	mux.HandleFunc("GET /stemwijzer/instellingen", server.cached(cache.PolicyDynamic, server.votingCompassSettings))
+	mux.HandleFunc("GET /partijgelijkenis", cached(cache.PolicyDynamic, heavy(server.partyLikeness)))
+	mux.HandleFunc("GET /partijgelijkenis/vergelijk", cached(cache.PolicyDynamic, heavy(server.partyComparison)))
+	mux.HandleFunc("GET /partijfocus", cached(cache.PolicyDynamic, heavy(server.partyFocus)))
+	mux.HandleFunc("GET /coalitie", cached(cache.PolicyDynamic, heavy(server.coalitionAnalysis)))
+	mux.HandleFunc("GET /coalitie/moties", cached(cache.PolicyDynamic, heavy(server.coalitionMotions)))
+	mux.HandleFunc("GET /stemwijzer", cached(cache.PolicyDynamic, heavy(server.votingCompass)))
+	mux.HandleFunc("GET /stemwijzer/instellingen", cached(cache.PolicyDynamic, server.votingCompassSettings))
 	for _, kind := range analysis.CouncilKinds {
 		index := "/" + kind.Path
-		mux.HandleFunc("GET "+index, server.cached(cache.PolicyDynamic, server.councils(kind)))
+		mux.HandleFunc("GET "+index, cached(cache.PolicyDynamic, server.councils(kind)))
 		mux.Handle("GET "+index+"/{$}", http.RedirectHandler(index, http.StatusMovedPermanently))
-		mux.HandleFunc("GET "+index+"/{council}/moties", server.cached(cache.PolicyDynamic, server.councilMotions(kind)))
-		mux.HandleFunc("GET "+index+"/{council}/stemwijzer", server.cached(cache.PolicyDynamic, Heavy(server.councilCompass(kind))))
-		mux.HandleFunc("GET "+index+"/{council}/stemwijzer/instellingen", server.cached(cache.PolicyDynamic, server.councilCompassSettings(kind)))
+		mux.HandleFunc("GET "+index+"/{council}/moties", cached(cache.PolicyDynamic, server.councilMotions(kind)))
+		mux.HandleFunc("GET "+index+"/{council}/stemwijzer", cached(cache.PolicyDynamic, heavy(server.councilCompass(kind))))
+		mux.HandleFunc("GET "+index+"/{council}/stemwijzer/instellingen", cached(cache.PolicyDynamic, server.councilCompassSettings(kind)))
 	}
-	mux.HandleFunc("GET /stemwijzer/resultaat/{sessionKey}", server.cached(cache.PolicyNoStore, server.compassResults))
+	mux.HandleFunc("GET /stemwijzer/resultaat/{sessionKey}", cached(cache.PolicyNoStore, server.compassResults))
 	// Internal ingestion diagnostics, including the CLI commands to run against
 	// the host. Nothing there is meaningful to a visitor, so it stays in dev.
 	if server.dev {
-		mux.HandleFunc("GET /datakwaliteit", server.cached(cache.PolicyNoStore, server.dataQuality))
+		mux.HandleFunc("GET /datakwaliteit", cached(cache.PolicyNoStore, server.dataQuality))
 	}
-	mux.HandleFunc("GET /moties", server.cached(cache.PolicyDynamic, server.motions))
-	mux.HandleFunc("GET /moties/{motionKey}", server.cached(cache.PolicyDynamic, server.motion))
+	mux.HandleFunc("GET /moties", cached(cache.PolicyDynamic, server.motions))
+	mux.HandleFunc("GET /moties/{motionKey}", cached(cache.PolicyDynamic, server.motion))
 
 	// The English paths the site used before; shared links and bookmarks
 	// still point at them.
@@ -186,13 +191,6 @@ func movedTo(target func(*http.Request) string) http.Handler {
 		}
 		http.Redirect(response, request, location, http.StatusMovedPermanently)
 	})
-}
-
-func (server Server) cached(policy cache.CachePolicy, next http.HandlerFunc) http.HandlerFunc {
-	if server.dev {
-		policy = cache.PolicyNoStore
-	}
-	return cache.Global().Middleware(policy, next)
 }
 
 func parseTemplate(source fs.FS, name string, dev bool) (*template.Template, error) {
@@ -1845,12 +1843,12 @@ func ceilDiv(numerator int64, denominator int64) int64 {
 }
 
 func writeError(response http.ResponseWriter, err error) {
-	if RequestGaveUp(err) {
-		WriteBusy(response)
+	if guard.RequestGaveUp(err) {
+		guard.WriteBusy(response)
 		return
 	}
 	fmt.Println(err)
-	Uncacheable(response)
+	guard.Uncacheable(response)
 	http.Error(response, "internal server error", http.StatusInternalServerError)
 }
 

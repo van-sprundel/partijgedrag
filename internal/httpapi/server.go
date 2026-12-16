@@ -15,6 +15,7 @@ import (
 	"partijgedrag/internal/analysis"
 	"partijgedrag/internal/cache"
 	"partijgedrag/internal/categorize"
+	"partijgedrag/internal/guard"
 	"partijgedrag/internal/politics"
 	"partijgedrag/internal/status"
 	"partijgedrag/internal/web"
@@ -29,27 +30,27 @@ type Server struct {
 
 func (server Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	web.MustNew(server.Pool, server.Dev).Register(mux)
+	guards := guard.New(server.Dev)
+	web.MustNew(server.Pool, guards).Register(mux)
 
-	c := cache.Global()
-	heavy := web.Heavy
-	mux.HandleFunc("GET /health", c.Middleware(cache.PolicyNoStore, server.health))
-	mux.HandleFunc("GET /api/summary", c.Middleware(cache.PolicyDynamic, server.summary))
-	mux.HandleFunc("GET /api/cabinet-periods", c.Middleware(cache.PolicyDynamic, server.listCabinetPeriods))
-	mux.HandleFunc("GET /api/coalition-analysis", c.Middleware(cache.PolicyDynamic, heavy(server.getCoalitionAnalysis)))
-	mux.HandleFunc("GET /api/coalition-analysis/motions", c.Middleware(cache.PolicyDynamic, heavy(server.listCoalitionMotions)))
-	mux.HandleFunc("GET /api/ingestion-runs", c.Middleware(cache.PolicyDynamic, server.listIngestionRuns))
-	mux.HandleFunc("GET /api/categories", c.Middleware(cache.PolicyDynamic, server.listCategories))
-	mux.HandleFunc("GET /api/parties", c.Middleware(cache.PolicyDynamic, server.listParties))
-	mux.HandleFunc("GET /api/party-likeness", c.Middleware(cache.PolicyDynamic, heavy(server.listPartyLikeness)))
-	mux.HandleFunc("GET /api/party-focus", c.Middleware(cache.PolicyDynamic, heavy(server.getPartyFocus)))
-	mux.HandleFunc("GET /api/voting-compass/motions", c.Middleware(cache.PolicyDynamic, heavy(server.listVotingCompassMotions)))
+	cached, heavy := guards.Cached, guards.Heavy
+	mux.HandleFunc("GET /health", cached(cache.PolicyNoStore, server.health))
+	mux.HandleFunc("GET /api/summary", cached(cache.PolicyDynamic, server.summary))
+	mux.HandleFunc("GET /api/cabinet-periods", cached(cache.PolicyDynamic, server.listCabinetPeriods))
+	mux.HandleFunc("GET /api/coalition-analysis", cached(cache.PolicyDynamic, heavy(server.getCoalitionAnalysis)))
+	mux.HandleFunc("GET /api/coalition-analysis/motions", cached(cache.PolicyDynamic, heavy(server.listCoalitionMotions)))
+	mux.HandleFunc("GET /api/ingestion-runs", cached(cache.PolicyDynamic, server.listIngestionRuns))
+	mux.HandleFunc("GET /api/categories", cached(cache.PolicyDynamic, server.listCategories))
+	mux.HandleFunc("GET /api/parties", cached(cache.PolicyDynamic, server.listParties))
+	mux.HandleFunc("GET /api/party-likeness", cached(cache.PolicyDynamic, heavy(server.listPartyLikeness)))
+	mux.HandleFunc("GET /api/party-focus", cached(cache.PolicyDynamic, heavy(server.getPartyFocus)))
+	mux.HandleFunc("GET /api/voting-compass/motions", cached(cache.PolicyDynamic, heavy(server.listVotingCompassMotions)))
 	mux.HandleFunc("POST /api/compass-sessions", server.createCompassSession)
-	mux.HandleFunc("GET /api/compass-sessions/{sessionKey}", c.Middleware(cache.PolicyNoStore, server.getCompassSession))
-	mux.HandleFunc("GET /api/motions", c.Middleware(cache.PolicyDynamic, server.listMotions))
-	mux.HandleFunc("GET /api/motions/{motionKey}/party-positions", c.Middleware(cache.PolicyDynamic, server.getMotionPartyPositions))
-	mux.HandleFunc("GET /api/motions/{motionKey}", c.Middleware(cache.PolicyDynamic, server.getMotion))
-	return web.Deadline(mux)
+	mux.HandleFunc("GET /api/compass-sessions/{sessionKey}", cached(cache.PolicyNoStore, server.getCompassSession))
+	mux.HandleFunc("GET /api/motions", cached(cache.PolicyDynamic, server.listMotions))
+	mux.HandleFunc("GET /api/motions/{motionKey}/party-positions", cached(cache.PolicyDynamic, server.getMotionPartyPositions))
+	mux.HandleFunc("GET /api/motions/{motionKey}", cached(cache.PolicyDynamic, server.getMotion))
+	return guard.Deadline(mux)
 }
 
 func (server Server) health(response http.ResponseWriter, request *http.Request) {
@@ -960,12 +961,12 @@ func writeJSON(response http.ResponseWriter, status int, value any) {
 }
 
 func writeError(response http.ResponseWriter, err error) {
-	if web.RequestGaveUp(err) {
-		web.WriteBusy(response)
+	if guard.RequestGaveUp(err) {
+		guard.WriteBusy(response)
 		return
 	}
 	fmt.Println(err)
-	web.Uncacheable(response)
+	guard.Uncacheable(response)
 	writeJSON(response, http.StatusInternalServerError, map[string]string{"error": "internal_server_error"})
 }
 

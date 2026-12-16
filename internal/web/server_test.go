@@ -7,11 +7,11 @@ import (
 	"testing"
 
 	"partijgedrag/internal/analysis"
-	"partijgedrag/internal/cache"
+	"partijgedrag/internal/guard"
 )
 
 func TestNewParsesTemplates(t *testing.T) {
-	server, err := New(nil, false)
+	server, err := New(nil, guard.New(false))
 	if err != nil {
 		t.Fatalf("New() returned error: %v", err)
 	}
@@ -120,7 +120,7 @@ func TestCoalitionMotionsURL(t *testing.T) {
 }
 
 func TestStaticCacheControl(t *testing.T) {
-	server, err := New(nil, false)
+	server, err := New(nil, guard.New(false))
 	if err != nil {
 		t.Fatalf("New() error: %v", err)
 	}
@@ -152,16 +152,6 @@ func TestStaticURLVersionsEmbeddedFiles(t *testing.T) {
 	}
 }
 
-func TestDevPagesAreNotCached(t *testing.T) {
-	server := Server{dev: true}
-	handler := server.cached(cache.PolicyDynamic, func(w http.ResponseWriter, r *http.Request) {})
-	rec := httptest.NewRecorder()
-	handler(rec, httptest.NewRequest("GET", "/", nil))
-	if got := rec.Header().Get("Cache-Control"); got != "no-store, no-cache" {
-		t.Fatalf("expected dev pages to be uncached, got %q", got)
-	}
-}
-
 func TestStellingValue(t *testing.T) {
 	subject := "Gewijzigde motie van het lid Van der Plas over zones beperken tot maximaal 250 meter (t.v.v. 35334-457)"
 	title := "Stikstofbeleid"
@@ -183,7 +173,7 @@ func TestStellingValue(t *testing.T) {
 }
 
 func TestSharePreviewMeta(t *testing.T) {
-	server, err := New(nil, false)
+	server, err := New(nil, guard.New(false))
 	if err != nil {
 		t.Fatalf("New() error: %v", err)
 	}
@@ -254,7 +244,7 @@ func TestOfficialTextURL(t *testing.T) {
 }
 
 func TestMotionPageShowsText(t *testing.T) {
-	server, err := New(nil, false)
+	server, err := New(nil, guard.New(false))
 	if err != nil {
 		t.Fatalf("New() error: %v", err)
 	}
