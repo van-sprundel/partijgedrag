@@ -40,7 +40,8 @@ func (paragraph al) text() string {
 // <al-groep> or a <lijst>: a request often lists its points
 // ("verzoekt de regering: – …; – …").
 type tekst struct {
-	Al []al
+	Titel string
+	Al    []al
 }
 
 func (body *tekst) UnmarshalXML(decoder *xml.Decoder, start xml.StartElement) error {
@@ -51,14 +52,22 @@ func (body *tekst) UnmarshalXML(decoder *xml.Decoder, start xml.StartElement) er
 		}
 		switch element := token.(type) {
 		case xml.StartElement:
-			if element.Name.Local != "al" {
-				continue
+			switch element.Name.Local {
+			case "al":
+				var paragraph al
+				if err := decoder.DecodeElement(&paragraph, &element); err != nil {
+					return err
+				}
+				body.Al = append(body.Al, paragraph)
+			case "titel":
+				var title al
+				if err := decoder.DecodeElement(&title, &element); err != nil {
+					return err
+				}
+				if body.Titel == "" {
+					body.Titel = title.text()
+				}
 			}
-			var paragraph al
-			if err := decoder.DecodeElement(&paragraph, &element); err != nil {
-				return err
-			}
-			body.Al = append(body.Al, paragraph)
 		case xml.EndElement:
 			if element.Name == start.Name {
 				return nil
@@ -86,6 +95,8 @@ type kamerstuk struct {
 
 type officielePublicatie struct {
 	Kamerstuk kamerstuk `xml:"kamerstuk"`
+	// kamerwrk, the pre-2010 format: <body><stuk> (or <wet>) holding <titel> and flat <al>s
+	Legacy tekst `xml:"body"`
 }
 
 type DocumentResult struct {
@@ -117,12 +128,16 @@ func ExtractBulletPoints(xmlData []byte) (*DocumentResult, error) {
 	}
 
 	title := strings.TrimSpace(doc.Kamerstuk.Stuk.Titel)
+	paragraphSource := doc.Kamerstuk.Stuk.Algemeen.VrijeTekst.Tekst.Al
+	if title == "" {
+		title, paragraphSource = doc.Legacy.Titel, doc.Legacy.Al
+	}
 	if title == "" || !motionTitleRegex.MatchString(strings.ToLower(title)) {
 		return nil, nil
 	}
 
 	var paragraphs []string
-	for _, paragraph := range doc.Kamerstuk.Stuk.Algemeen.VrijeTekst.Tekst.Al {
+	for _, paragraph := range paragraphSource {
 		if text := paragraph.text(); text != "" {
 			paragraphs = append(paragraphs, text)
 		}

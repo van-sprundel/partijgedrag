@@ -134,3 +134,32 @@ func TestExtractBulletPointsReadsListedRequest(t *testing.T) {
 		t.Errorf("got %d bullets:\n%s", len(bullets), strings.Join(bullets, "\n"))
 	}
 }
+
+func TestExtractBulletPointsLegacyKamerwerk(t *testing.T) {
+	cases := []struct {
+		file  string
+		title string
+		first string
+		count int
+	}{
+		{"kst-29507-79.xml", "MOTIE VAN HET LID TONY VAN DIJCK", "verzoekt de regering het voorstel van de AFM om de hypotheek te maximeren tot aan de aankoopwaarde van de woning, niet over te nemen", 1},
+		{"kst-32123-VI-52.xml", "MOTIE VAN DE LEDEN ANKER EN HEERTS", "constaterende, dat de staatssecretaris voornemens is om in het kader van kostendekkendheid voor een aantal categorieën vreemdelingen de legestarieven te verhogen;", 3},
+		{"kst-31963-10.xml", "MOTIE VAN HET LID DE MOS", "overwegende, dat het benodigde wereldwijde level playing field bij de invoering van ETS voor de luchtvaart ontbreekt;", 5},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.file, func(t *testing.T) {
+			xmlData, err := os.ReadFile("testdata/" + testCase.file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			result, err := ExtractBulletPoints(xmlData)
+			if err != nil || result == nil {
+				t.Fatalf("ExtractBulletPoints: %v, %v", result, err)
+			}
+			bullets := result.BulletPoints
+			if result.Title != testCase.title || len(bullets) != testCase.count || bullets[0] != testCase.first {
+				t.Errorf("title %q, got %d bullets:\n%s", result.Title, len(bullets), strings.Join(bullets, "\n"))
+			}
+		})
+	}
+}

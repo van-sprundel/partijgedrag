@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="us-ascii"?>
+<!DOCTYPE kamerwrk PUBLIC "-//SDU//DTD kamerwerk xml 1.1//NL" "../../dtd/kamerwrk-11.dtd"[]>
+<kamerwrk kamer="2" publtype="moti">
+  <metadata>
+    <meta name="OVERHEIDop.externMetadataRecord" scheme="" content="https://zoek.officielebekendmakingen.nl/kst-31963-10/metadata.xml" />
+  </metadata>
+  <kop>
+    <titel>Tweede Kamer der Staten-Generaal</titel>
+    <subtitel>2</subtitel>
+    <subtitel>Vergaderjaar 2009-2010</subtitel>
+  </kop>
+  <frontm>
+    <versie dtd="0.10" conv="rel_1_0_7_10__1.1" markup="1xa" />
+    <ordernr>KST138437</ordernr>
+    <vergjaar>2009-2010</vergjaar>
+    <onderw>
+      <nummer>31 963</nummer>
+      <naam>Wijziging van de Wet milieubeheer, de Wet luchtvaart en de Wet op de
+economische delicten ten behoeve van de implementatie van richtlijn nr. 2008/101/EG
+van het Europees Parlement en de Raad van de Europese Unie van 19&#xA0;november
+2008 (PbEU 2009, L 8) tot wijziging van Richtlijn 2003/87/EG teneinde ook
+luchtvaartactiviteiten op te nemen in de regeling voor de handel in broeikasgasemissierechten
+binnen de Gemeenschap (handel in emissierechten luchtvaart)</naam>
+    </onderw>
+  </frontm>
+  <body>
+    <wet>
+      <ltrlabel>Nr. </ltrlabel>
+      <nummer>10</nummer>
+      <titel>MOTIE VAN HET LID DE MOS</titel>
+      <datum>Voorgesteld 9 december 2009</datum>
+      <al>De Kamer,</al>
+      <witreg />
+      <al>gehoord de beraadslaging,</al>
+      <witreg />
+      <al>overwegende, dat het benodigde wereldwijde level playing field bij de
+invoering van ETS voor de luchtvaart ontbreekt;</al>
+      <witreg />
+      <al>overwegende, dat de gevolgen van de landelijke vliegtaks desastreus waren
+en nog steeds zijn;</al>
+      <witreg />
+      <al>constaterende, dat een belasting op de uitstoot van CO2 onnodig is en
+de reiziger wederom opzadelt met een extra belasting;</al>
+      <witreg />
+      <al>overwegende, dat Schiphol voor een groot deel van zijn omzet afhankelijk
+is van overstappassagiers die bij de invoering van een Europees ETS hun toevlucht
+zullen zoeken in bijvoorbeeld Dubai;</al>
+      <witreg />
+      <al>verzoekt de regering de beoogde invoering van een ETS-belasting geen doorgang
+te laten vinden,</al>
+      <witreg />
+      <al>en gaat over tot de orde van de dag.</al>
+      <witreg />
+      <al>De Mos </al>
+    </wet>
+  </body>
+</kamerwrk>

@@ -1,0 +1,39 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<kamerwrk kamer="2" publtype="moti">
+  <metadata>
+    <meta name="OVERHEIDop.externMetadataRecord" scheme="" content="https://zoek.officielebekendmakingen.nl/kst-29507-79/metadata.xml" />
+  </metadata>
+  <kop>
+    <titel>Tweede Kamer der Staten-Generaal</titel>
+    <subtitel>2</subtitel>
+    <subtitel>Vergaderjaar 2008-2009</subtitel>
+  </kop>
+  <frontm>
+    <versie dtd="0.10" conv="rel_1_0_7_8__1.1" markup="1xa"></versie>
+    <ordernr>KST130484</ordernr>
+    <vergjaar>2008-2009</vergjaar>
+    <onderw>
+      <nummer>29 507</nummer>
+      <naam>Regels voor de financiële dienstverlening (Wet financiële
+dienstverlening)</naam>
+    </onderw>
+  </frontm>
+  <body>
+    <stuk>
+      <ltrlabel>Nr. </ltrlabel>
+      <nummer>79</nummer>
+      <titel>MOTIE VAN HET LID <lid>TONY VAN DIJCK</lid></titel>
+      <datum>Voorgesteld 23 april 2009</datum>
+      <al>De Kamer,</al>
+      <witreg></witreg>
+      <al>gehoord de beraadslaging,</al>
+      <witreg></witreg>
+      <al>verzoekt de regering het voorstel van de AFM om de hypotheek te maximeren
+tot aan de aankoopwaarde van de woning, niet over te nemen,</al>
+      <witreg></witreg>
+      <al>en gaat over tot de orde van de dag.</al>
+      <witreg></witreg>
+      <al>Tony van Dijck </al>
+    </stuk>
+  </body>
+</kamerwrk>

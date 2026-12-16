@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="us-ascii"?>
+<!DOCTYPE kamerwrk PUBLIC "-//SDU//DTD kamerwerk xml 1.1//NL" "../../dtd/kamerwrk-11.dtd"[]>
+<kamerwrk kamer="2" publtype="moti">
+  <metadata>
+    <meta name="OVERHEIDop.externMetadataRecord" scheme="" content="https://zoek.officielebekendmakingen.nl/kst-32123-VI-52/metadata.xml" />
+  </metadata>
+  <kop>
+    <titel>Tweede Kamer der Staten-Generaal</titel>
+    <subtitel>2</subtitel>
+    <subtitel>Vergaderjaar 2009-2010</subtitel>
+  </kop>
+  <frontm>
+    <versie dtd="0.10" conv="rel_1_0_7_10__1.1" markup="1xa" />
+    <ordernr>KST136580</ordernr>
+    <vergjaar>2009-2010</vergjaar>
+    <onderw>
+      <nummer>32 123 VI</nummer>
+      <naam>Vaststelling van de begrotingsstaten van het Ministerie van Justitie
+(VI) voor het jaar 2010</naam>
+    </onderw>
+  </frontm>
+  <body>
+    <stuk>
+      <ltrlabel>Nr. </ltrlabel>
+      <nummer>52</nummer>
+      <titel>MOTIE VAN DE LEDEN <lid>ANKER</lid> EN <lid>HEERTS</lid></titel>
+      <datum>Voorgesteld 5 november 2009</datum>
+      <al>De Kamer,</al>
+      <witreg />
+      <al>gehoord de beraadslaging,</al>
+      <witreg />
+      <al>constaterende, dat de staatssecretaris voornemens is om in het kader van
+kostendekkendheid voor een aantal categorie&#xEB;n vreemdelingen de legestarieven
+te verhogen;</al>
+      <witreg />
+      <al>constaterende, dat teneinde gezinnen tegemoet te komen, het legestarief
+voor de aanvraag tot het verlengen van een verblijfsvergunning voor verblijf
+bij ouder ongewijzigd blijft, maar dat het legestarief voor de afdoening van
+een aanvraag tot het verlenen van een verblijfsvergunning regulier voor onbepaalde
+tijd verdubbelt van &#x20AC;&#xA0;201 naar &#x20AC;&#xA0;401, waarmee de kosten
+voor een gezin excessief kunnen oplopen;</al>
+      <witreg />
+      <al>verzoekt de regering om bij de verhoging van het legestarief voor de afdoening
+van een aanvraag tot het verlenen van een verblijfsvergunning regulier voor
+onbepaalde tijd te voorzien in een gezinstarief en de Kamer hierover te informeren,</al>
+      <witreg />
+      <al>en gaat over tot de orde van de dag.</al>
+      <witreg />
+      <al>Anker</al>
+      <al>Heerts </al>
+    </stuk>
+  </body>
+</kamerwrk>
