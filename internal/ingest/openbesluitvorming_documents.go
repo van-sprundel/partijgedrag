@@ -19,6 +19,16 @@ type OpenBesluitvormingMotionDocumentsIngest struct {
 	Source  string
 	Limit   int
 	Reparse bool
+	// ResyncAfter refetches documents synced before this duration; zero disables.
+	ResyncAfter time.Duration
+	// ResyncGrace retries motions that still have no fetched text, until this
+	// long after they were proposed or updated in the source. Open
+	// Besluitvorming's entity endpoint can lag behind its export stream, so a
+	// newly synced motion may initially 404 or lack text. Zero disables.
+	ResyncGrace time.Duration
+	// RetryCooldown waits this long before retrying a blank motion within
+	// ResyncGrace, so motions that stay 404 are not polled every hour.
+	RetryCooldown time.Duration
 }
 
 type obvMotionText struct {
@@ -97,6 +107,13 @@ func (ingest OpenBesluitvormingMotionDocumentsIngest) Run(ctx context.Context) e
 			DownloadURL:  entity.DownloadURL,
 			PDFEntityID:  entity.PDFEntityID,
 		}
+		if text.MarkdownText == "" && text.documentURL() == "" {
+			missing++
+			if _, err := ingest.Pool.Exec(ctx, `UPDATE motions SET document_synced_at = now() WHERE motion_key = $1`, motion.MotionKey); err != nil {
+				return r.fail(ctx, map[string]any{}, seen, changed, err)
+			}
+			continue
+		}
 		bullets, recordChanged, err := ingest.storeText(ctx, source, motion, text, signatures)
 		if err != nil {
 			return r.fail(ctx, map[string]any{}, seen, changed, err)
@@ -113,11 +130,15 @@ func (ingest OpenBesluitvormingMotionDocumentsIngest) Run(ctx context.Context) e
 		}
 	}
 
-	if err := r.succeed(ctx, map[string]any{}, seen, changed, false, "complete"); err != nil {
+	stopReason := "complete"
+	if ingest.Limit > 0 && len(candidates) >= ingest.Limit {
+		stopReason = "batch_limit"
+	}
+	if err := r.succeed(ctx, map[string]any{}, seen, changed, false, stopReason); err != nil {
 		return err
 	}
-	fmt.Printf("motion documents complete source=%s run_id=%d fetched=%d with_bullets=%d missing=%d changed=%d elapsed=%s\n",
-		source.SourceKey, r.ID, seen, withBullets, missing, changed, time.Since(started).Round(time.Second))
+	fmt.Printf("motion documents complete source=%s run_id=%d fetched=%d with_bullets=%d missing=%d changed=%d stop=%s elapsed=%s\n",
+		source.SourceKey, r.ID, seen, withBullets, missing, changed, stopReason, time.Since(started).Round(time.Second))
 	return nil
 }
 
@@ -127,6 +148,21 @@ type obvDocumentCandidate struct {
 }
 
 func (ingest OpenBesluitvormingMotionDocumentsIngest) loadCandidates(ctx context.Context, source obvSource) ([]obvDocumentCandidate, error) {
+	now := time.Now()
+	var resyncBefore, graceAfter, retryBefore *time.Time
+	if ingest.ResyncAfter > 0 {
+		value := now.Add(-ingest.ResyncAfter)
+		resyncBefore = &value
+	}
+	if ingest.ResyncGrace > 0 {
+		value := now.Add(-ingest.ResyncGrace)
+		graceAfter = &value
+		if ingest.RetryCooldown > 0 {
+			cooldown := now.Add(-ingest.RetryCooldown)
+			retryBefore = &cooldown
+		}
+	}
+
 	rows, err := ingest.Pool.Query(ctx, `
 		SELECT m.motion_key, m.source_id
 		FROM motions m
@@ -135,16 +171,25 @@ func (ingest OpenBesluitvormingMotionDocumentsIngest) loadCandidates(ctx context
 		                  AND r.source_id = m.source_id
 		WHERE m.source_key = $1
 		  AND m.source_deleted = false
-		  AND m.document_synced_at IS NULL
 		  AND m.kind = 'Motie'
 		  AND jsonb_typeof(r.payload->'attachment') = 'array'
 		  AND jsonb_array_length(r.payload->'attachment') > 0
-		  AND EXISTS (
-		    SELECT 1 FROM votes v WHERE v.motion_key = m.motion_key AND v.source_deleted = false
-		  )
-		ORDER BY m.proposed_at DESC NULLS LAST, m.motion_key
+		  AND (m.document_synced_at IS NULL
+		       OR ($4::timestamptz IS NOT NULL AND m.document_synced_at < $4)
+		       OR ($5::timestamptz IS NOT NULL
+		           AND m.bullet_points IS NULL
+		           AND GREATEST(m.proposed_at, m.source_updated_at) > $5
+		           AND ($6::timestamptz IS NULL OR m.document_synced_at < $6)
+		           AND NOT EXISTS (
+		             SELECT 1 FROM raw_records t
+		             WHERE t.source_key = m.source_key
+		               AND t.collection = $7
+		               AND t.source_id = m.source_id
+		               AND COALESCE(t.payload->>'markdownText', '') <> ''
+		           )))
+		ORDER BY m.proposed_at DESC NULLS LAST, m.document_synced_at ASC NULLS FIRST, m.motion_key
 		LIMIT $3
-	`, source.SourceKey, obvMotionCollection, ingest.Limit)
+	`, source.SourceKey, obvMotionCollection, ingest.Limit, resyncBefore, graceAfter, retryBefore, obvMotionTextCollection)
 	if err != nil {
 		return nil, err
 	}
@@ -217,6 +262,7 @@ func obvStoreBullets(ctx context.Context, tx pgx.Tx, motionKey string, text obvM
 		SET bullet_points = $2::jsonb,
 		    document_url = $3,
 		    document_synced_at = now(),
+		    categorized_at = CASE WHEN bullet_points IS NULL AND $2::jsonb IS NOT NULL THEN NULL ELSE categorized_at END,
 		    updated_at = now()
 		WHERE motion_key = $1
 		  AND (bullet_points IS DISTINCT FROM $2::jsonb OR document_url IS DISTINCT FROM $3)

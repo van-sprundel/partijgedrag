@@ -174,12 +174,15 @@ func (sync TweedeKamerSync) steps(watch *changeWatch) []step {
 	return steps
 }
 
+const obvBlankRetryCooldown = 6 * time.Hour
+
 type OpenBesluitvormingSync struct {
-	Pool          *pgxpool.Pool
-	Client        *openbesluitvorming.Client
-	Sources       []string
-	DocumentLimit int
-	OnDataChanged func()
+	Pool                *pgxpool.Pool
+	Client              *openbesluitvorming.Client
+	Sources             []string
+	DocumentLimit       int
+	DocumentResyncGrace time.Duration
+	OnDataChanged       func()
 }
 
 // Run syncs each source in turn. A failing source is reported and skipped,
@@ -214,7 +217,12 @@ func (sync OpenBesluitvormingSync) steps(source string, watch *changeWatch) []st
 	}.Run}}
 	if sync.DocumentLimit > 0 {
 		steps = append(steps, step{name: "motion documents", run: OpenBesluitvormingMotionDocumentsIngest{
-			Pool: sync.Pool, Client: sync.Client, Source: source, Limit: sync.DocumentLimit,
+			Pool:          sync.Pool,
+			Client:        sync.Client,
+			Source:        source,
+			Limit:         sync.DocumentLimit,
+			ResyncGrace:   sync.DocumentResyncGrace,
+			RetryCooldown: obvBlankRetryCooldown,
 		}.Run})
 	}
 	return append(steps, step{name: "categorize", run: func(ctx context.Context) error {

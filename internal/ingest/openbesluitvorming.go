@@ -339,10 +339,11 @@ func (ingest OpenBesluitvormingMotionIngest) storeMotion(ctx context.Context, so
 		              source_updated_at = EXCLUDED.source_updated_at,
 		              source_deleted = false,
 		              votes_synced_at = now(),
+		              document_synced_at = CASE WHEN motions.bullet_points IS NULL AND $12 THEN NULL ELSE motions.document_synced_at END,
 		              updated_at = now()
 	`, motionKey, source.SourceKey, source.JurisdictionKey, record.EntityID,
 		nullIfEmpty(number), nullIfEmpty(title), nullIfEmpty(payload.Status), nullIfEmpty(payload.Kind()), payload.ProposedAt(),
-		record.Time, obvMotionCollection); err != nil {
+		record.Time, obvMotionCollection, rawChanged); err != nil {
 		return false, err
 	}
 

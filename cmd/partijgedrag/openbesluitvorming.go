@@ -46,18 +46,28 @@ func runIngestOpenBesluitvorming(ctx context.Context, cfg config.Config, databas
 		source := flags.String("source", "", "source key, e.g. utrecht")
 		limit := flags.Int("limit", 500, "maximum motion texts to fetch")
 		reparse := flags.Bool("reparse", false, "reparse stored texts without fetching")
+		resyncAfter := flags.Duration("resync-after", 0, "also refetch motions synced before this duration, e.g. 168h; 0 means only unsynced")
+		resyncGrace := flags.Duration("resync-grace", 0, "retry motions that still have no text, until this long after proposal or update; 0 disables")
 		if err := flags.Parse(args[1:]); err != nil {
 			return err
 		}
 		if *source == "" || flags.NArg() != 0 {
 			return usage()
 		}
+		if *resyncAfter < 0 {
+			return fmt.Errorf("--resync-after must be 0 or greater")
+		}
+		if *resyncGrace < 0 {
+			return fmt.Errorf("--resync-grace must be 0 or greater")
+		}
 		return ingest.OpenBesluitvormingMotionDocumentsIngest{
-			Pool:    database.Pool,
-			Client:  openbesluitvorming.NewClient(cfg.OpenBesluitvormingBaseURL),
-			Source:  *source,
-			Limit:   *limit,
-			Reparse: *reparse,
+			Pool:        database.Pool,
+			Client:      openbesluitvorming.NewClient(cfg.OpenBesluitvormingBaseURL),
+			Source:      *source,
+			Limit:       *limit,
+			Reparse:     *reparse,
+			ResyncAfter: *resyncAfter,
+			ResyncGrace: *resyncGrace,
 		}.Run(ctx)
 	}
 	return usage()
@@ -68,11 +78,15 @@ func runSyncOpenBesluitvorming(ctx context.Context, cfg config.Config, database 
 	flags.SetOutput(os.Stderr)
 	sources := flags.String("source", "", "source keys, comma-separated (default OPENBESLUITVORMING_SOURCES)")
 	documentLimit := flags.Int("document-limit", cfg.SyncMotionDocumentLimit, "maximum motion texts to fetch per source (0 to skip)")
+	documentResyncGrace := flags.Duration("document-resync-grace", cfg.SyncMotionDocumentResyncGrace, "retry motions that still have no text, until this long after proposal or update; 0 disables")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() != 0 {
 		return usage()
+	}
+	if *documentResyncGrace < 0 {
+		return fmt.Errorf("--document-resync-grace must be 0 or greater")
 	}
 	keys := cfg.OpenBesluitvormingSources
 	if *sources != "" {
@@ -82,16 +96,19 @@ func runSyncOpenBesluitvorming(ctx context.Context, cfg config.Config, database 
 		fmt.Println("no councils configured: pass --source or set OPENBESLUITVORMING_SOURCES")
 		return nil
 	}
-	return openBesluitvormingSync(cfg, database, keys, *documentLimit).Run(ctx)
+	sync := openBesluitvormingSync(cfg, database, keys, *documentLimit)
+	sync.DocumentResyncGrace = *documentResyncGrace
+	return sync.Run(ctx)
 }
 
 func openBesluitvormingSync(cfg config.Config, database *db.DB, sources []string, documentLimit int) ingest.OpenBesluitvormingSync {
 	return ingest.OpenBesluitvormingSync{
-		Pool:          database.Pool,
-		Client:        openbesluitvorming.NewClient(cfg.OpenBesluitvormingBaseURL),
-		Sources:       sources,
-		DocumentLimit: documentLimit,
-		OnDataChanged: cache.Global().Invalidate,
+		Pool:                database.Pool,
+		Client:              openbesluitvorming.NewClient(cfg.OpenBesluitvormingBaseURL),
+		Sources:             sources,
+		DocumentLimit:       documentLimit,
+		DocumentResyncGrace: cfg.SyncMotionDocumentResyncGrace,
+		OnDataChanged:       cache.Global().Invalidate,
 	}
 }
 
